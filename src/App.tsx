@@ -1,11 +1,12 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AnimatePresence, motion } from "framer-motion";
-import { History, House, Minus, SlidersHorizontal, Square, X } from "lucide-react";
+import { History, House, Minus, SlidersHorizontal, Square, Stethoscope, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api } from "./api";
 import { Backups } from "./Backups";
 import { RunnerSwitcher } from "./RunnerSwitcher";
 import { useStore, type Tab } from "./state";
+import { Doctor } from "./tabs/Doctor";
 import { Home } from "./tabs/Home";
 import { Optimize } from "./tabs/Optimize";
 import { Bar, Button, Modal, spring, Toggle } from "./ui";
@@ -13,6 +14,7 @@ import { Bar, Button, Modal, spring, Toggle } from "./ui";
 const TABS: [Tab, string, typeof House, () => ReactNode][] = [
   ["home", "Home", House, Home],
   ["optimize", "Optimize", SlidersHorizontal, Optimize],
+  ["doctor", "Crash & lag", Stethoscope, Doctor],
 ];
 
 export default function App() {
