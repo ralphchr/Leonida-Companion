@@ -1,20 +1,20 @@
-import { ArrowRight, Lock, LockOpen, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, choiceName, type Change, type Goal } from "../api";
+import { Icon } from "../icons";
 import { useLoad, useStore } from "../state";
-import { Button, Checkbox, Glass, Loading, PageTitle, Segmented, Tip } from "../ui";
+import { Button, Checkbox, Loading, PageTitle, Panel, Segmented } from "../ui";
 
 const GOALS: [Goal, string][] = [
-  ["stable", "Stable 30 (60 with 2x)"],
+  ["stable", "Smooth"],
   ["balanced", "Balanced"],
-  ["quality", "Max quality"],
+  ["quality", "Best looks"],
 ];
 
 /** The locks most people want, by the settings they protect. */
 const LOCKS: [string, string[]][] = [
-  ["Lock resolution", ["resolution", "ultrawide"]],
-  ["Lock crowds and traffic", ["crowd_density", "traffic_density"]],
-  ["Keep my frame generation", ["frame_generation", "frame_generator"]],
+  ["Keep resolution", ["resolution", "ultrawide"]],
+  ["Keep crowds", ["crowd_density", "traffic_density"]],
+  ["Keep frame generation", ["frame_generation", "frame_generator"]],
 ];
 
 export function Optimize() {
@@ -28,9 +28,9 @@ export function Optimize() {
     setSkip(new Set(data?.plan.changes.filter((c) => !c.selected).map((c) => c.id)));
   }, [data]);
 
-  if (!over?.current) return <PageTitle title="Optimize" text="No runner was found yet. Add yours with the menu at the top." />;
+  if (!over?.current) return <PageTitle title="Optimize" text="No runner yet. Add yours in the menu at the top" />;
   if (error) return <PageTitle title="Optimize" text={error} />;
-  if (!data) return <Loading text="Working out the best settings" />;
+  if (!data) return <Loading text="Finding the best settings" />;
 
   const info = (id: string) => settings.find((s) => s.id === id);
   const setLock = (ids: string[], on: boolean) => setPrefs({ ...prefs, locks: [...prefs.locks.filter((l) => !ids.includes(l)), ...(on ? ids : [])] });
@@ -42,23 +42,23 @@ export function Optimize() {
     return (
       <PageTitle
         title="Optimize"
-        text={`${over.current.name} keeps no settings that can be changed safely from outside. Crash checks, storage and playtime still work.`}
+        text={`${over.current.name} has no settings this app can change`}
       />
     );
 
   const save = (label: string, list: Change[]) =>
     void run("Saving settings", async () => {
       const done = await api.apply(label, list);
-      return done ? `Saved ${list.length} ${list.length === 1 ? "setting" : "settings"}. You can undo this in Backups.` : "Everything was already set.";
+      return done ? `Saved ${list.length} ${list.length === 1 ? "setting" : "settings"}` : "Everything was already set";
     });
 
   return (
     <>
-      <PageTitle title="Optimize for your PC" text={headline}>
+      <PageTitle title="Optimize" text={headline}>
         <Segmented label="Goal" value={goal} options={GOALS} onChange={setGoal} />
       </PageTitle>
 
-      <div className="mb-3 flex flex-wrap gap-2">
+      <div className="mb-4 flex flex-wrap gap-2">
         {LOCKS.filter(([, ids]) => ids.some((i) => i in data.values)).map(([label, ids]) => {
           const on = ids.every((i) => prefs.locks.includes(i));
           return (
@@ -67,26 +67,28 @@ export function Optimize() {
               type="button"
               aria-pressed={on}
               onClick={() => setLock(ids, !on)}
-              className={`btn btn-soft !min-h-9 !px-4 text-[13px] ${on ? "!border-lilac/60 !bg-violet/25" : "text-muted"}`}
+              className={`btn btn-soft !px-3 text-[13px] ${on ? "" : "text-muted"}`}
             >
-              {on ? <Lock size={14} /> : <LockOpen size={14} />} {label}
+              <Icon name={on ? "lock" : "unlock"} size={14} className={on ? "text-accent" : ""} /> {label}
             </button>
           );
         })}
       </div>
 
       {warnings.length > 0 && (
-        <Glass className="mb-3 grid gap-2.5 !py-4">
-          {warnings.map((w) => (
-            <p key={w} className="flex gap-3">
-              <TriangleAlert size={17} className="mt-0.5 shrink-0 text-peach" /> {w}
-            </p>
-          ))}
-        </Glass>
+        <Panel title="Good to know" className="mb-4">
+          <ul className="grid gap-2">
+            {warnings.map((w) => (
+              <li key={w} className="border-l-2 border-warn pl-3">
+                {w}
+              </li>
+            ))}
+          </ul>
+        </Panel>
       )}
 
-      <Glass
-        title={changes.length ? "Before and after" : "Nothing to change"}
+      <Panel
+        title={changes.length ? "Changes" : "Nothing to change"}
         aside={
           changes.length > 0 && (
             <Button main disabled={!picked.length} onClick={() => save(`Optimize: ${GOALS.find((g) => g[0] === goal)?.[1]}`, picked.map((c) => [c.id, c.after]))}>
@@ -95,8 +97,8 @@ export function Optimize() {
           )
         }
       >
-        {!changes.length && <p className="text-muted">Your settings already match this goal.</p>}
-        <ul className="divide-y divide-white/6">
+        {!changes.length && <p className="text-muted">Your settings already fit this goal</p>}
+        <ul className="divide-y divide-line">
           {changes.map((c) => {
             const s = info(c.id);
             const on = !skip.has(c.id) && !c.locked;
@@ -114,17 +116,16 @@ export function Optimize() {
                   }}
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 font-semibold">
+                  <div className="flex items-center gap-1 font-medium">
                     {s?.label ?? c.id}
-                    {s && <Tip text={s.help} />}
                     {prefs.advanced && <span className="mono text-muted">{c.id}</span>}
                   </div>
                   <p className="text-[13px] text-muted">{c.why}</p>
                 </div>
-                <div className="flex shrink-0 items-center gap-2.5 text-right">
+                <div className="flex shrink-0 items-center gap-3 text-right">
                   <span className="text-muted">{choiceName(s, c.before)}</span>
-                  <ArrowRight size={15} className="text-muted" />
-                  <b className="font-semibold text-peach">{choiceName(s, c.after)}</b>
+                  <Icon name="arrow" size={12} className="text-faint" />
+                  <span className="font-medium">{choiceName(s, c.after)}</span>
                 </div>
                 {prefs.advanced && (
                   <button
@@ -132,16 +133,16 @@ export function Optimize() {
                     aria-label={`${c.locked ? "Unlock" : "Lock"} ${s?.label ?? c.id}`}
                     aria-pressed={c.locked}
                     onClick={() => setLock([c.id], !c.locked)}
-                    className="grid size-8 place-items-center rounded-full text-muted hover:bg-white/10 hover:text-text"
+                    className="grid size-8 place-items-center rounded-lg text-muted hover:bg-raised hover:text-text"
                   >
-                    {c.locked ? <Lock size={15} /> : <LockOpen size={15} />}
+                    <Icon name={c.locked ? "lock" : "unlock"} size={14} className={c.locked ? "text-accent" : ""} />
                   </button>
                 )}
               </li>
             );
           })}
         </ul>
-      </Glass>
+      </Panel>
 
       {over.current.family === "env" && over.current.exe && <LaunchLine />}
     </>
@@ -155,17 +156,17 @@ function LaunchLine() {
   if (!over?.current?.exe?.toLowerCase().includes("victory")) return null;
   const line = `& "${over.current.exe}" run "${over.gameExe ?? "game_scarlett_master.exe"}" --console series-s --execute ${rt ? "--rt" : "--no-rt"}`;
   return (
-    <Glass className="mt-3" title="Start command">
-      <p className="mb-3 text-muted">This runner takes ray tracing as a start option. Paste this into PowerShell to start the game.</p>
-      <p className="well mono px-3.5 py-3 break-all">{line}</p>
+    <Panel className="mt-4" title="Start command">
+      <p className="mb-3 text-muted">Paste this into PowerShell to start the game</p>
+      <p className="well mono px-3 py-2 break-all">{line}</p>
       <div className="mt-3 flex gap-2">
         <Button small onClick={() => setRt(!rt)}>
           Ray tracing {rt ? "on" : "off"}
         </Button>
-        <Button small onClick={() => void navigator.clipboard.writeText(line).then(() => say("Copied."))}>
+        <Button small onClick={() => void navigator.clipboard.writeText(line).then(() => say("Copied"))}>
           Copy
         </Button>
       </div>
-    </Glass>
+    </Panel>
   );
 }

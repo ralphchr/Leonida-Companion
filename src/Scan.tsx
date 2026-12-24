@@ -1,20 +1,21 @@
 import { listen } from "@tauri-apps/api/event";
 import { motion } from "framer-motion";
-import { Check, Clock, Cpu, FolderSearch, Gamepad2, Minus, SlidersHorizontal, Sparkles, Stethoscope } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, duration, gb, mbToGb } from "./api";
+import dusk from "./assets/dusk.svg";
+import { Icon, type IconName } from "./icons";
 import { useStore, type Tab } from "./state";
-import { Button, spring } from "./ui";
+import { Button, Dial, ease } from "./ui";
 
 type Row = { state: "waiting" | "busy" | "done" | "missing"; text: string };
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 const folder = (file: string) => file.slice(0, file.lastIndexOf("\\"));
 
 /** Each step returns what it found, or throws a sentence that says why it found nothing. */
-const STEPS: [string, typeof Cpu, () => Promise<string>][] = [
+const STEPS: [string, IconName, () => Promise<string>][] = [
   [
     "Your PC",
-    Cpu,
+    "pc",
     async () => {
       const { hardware: h } = await api.overview(false);
       return `${h.gpu?.name ?? "No graphics card found"}, ${mbToGb(h.ramMb)} GB memory`;
@@ -22,7 +23,7 @@ const STEPS: [string, typeof Cpu, () => Promise<string>][] = [
   ],
   [
     "Game and runner",
-    FolderSearch,
+    "folder",
     async () => {
       await api.search();
       const { current: r } = await api.overview(false);
@@ -32,16 +33,16 @@ const STEPS: [string, typeof Cpu, () => Promise<string>][] = [
   ],
   [
     "Current settings",
-    SlidersHorizontal,
+    "settings",
     async () => {
       const n = Object.keys((await api.settings()).values).length;
-      if (!n) throw "This runner has none that can be changed from outside";
+      if (!n) throw "None for this runner";
       return `${n} settings you can change`;
     },
   ],
   [
     "Shaders",
-    Sparkles,
+    "shaders",
     async () => {
       const all = await api.caches();
       const sum = (own: boolean) => gb(all.filter((c) => c.protected === own).reduce((n, c) => n + c.bytes, 0));
@@ -50,18 +51,18 @@ const STEPS: [string, typeof Cpu, () => Promise<string>][] = [
   ],
   [
     "Saves and controls",
-    Gamepad2,
+    "controls",
     async () => {
       const [folders, keys] = await Promise.all([api.folders(), api.bindings()]);
       const saves = folders.find((f) => f.id === "data");
       const found = [saves && `${gb(saves.size.bytes)} of saves`, keys && `${keys.keys.length} controls`].filter(Boolean);
-      if (!found.length) throw "None yet. Start the game once to create them";
+      if (!found.length) throw "None yet";
       return found.join(", ");
     },
   ],
   [
     "Crashes and lag",
-    Stethoscope,
+    "doctor",
     async () => {
       const d = await api.diagnose();
       const open = d.findings.filter((f) => f.level === "bad" || f.level === "warn").length;
@@ -70,7 +71,7 @@ const STEPS: [string, typeof Cpu, () => Promise<string>][] = [
   ],
   [
     "Playtime",
-    Clock,
+    "clock",
     async () => {
       const { summary: s } = await api.playtime();
       if (!s.sessions.length) throw "No sessions yet";
@@ -118,89 +119,58 @@ export function Scan() {
     setScanned(true);
   };
 
-  if (!rows)
-    return (
-      <main className="grid flex-1 place-content-center justify-items-center gap-3 text-center">
-        <motion.button
-          type="button"
-          onClick={() => void start()}
-          initial={{ scale: 0.92, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          whileHover={{ scale: 1.04 }}
-          whileTap={{ scale: 0.96 }}
-          transition={spring}
-          className="btn-main sunset mb-5 grid size-44 place-content-center justify-items-center gap-2 rounded-full"
-        >
-          <FolderSearch size={38} />
-          <span className="font-display text-xl font-semibold">Scan my PC</span>
-        </motion.button>
-        <h1 className="text-2xl">One scan finds everything</h1>
-        <p className="max-w-[52ch] text-muted">
-          Your game, runner, settings, shaders, saves, crashes and playtime. It usually takes less than a minute, and your game files are only read.
-        </p>
-      </main>
-    );
-
-  const lost = rows[1]?.state === "missing";
+  const lost = rows?.[1]?.state === "missing";
+  const through = rows?.filter((r) => r.state === "done" || r.state === "missing").length ?? 0;
   return (
-    <main className="grid flex-1 place-content-center gap-8 md:grid-cols-[220px_minmax(0,520px)]">
-      <div className="flex flex-col items-center justify-center gap-4 text-center">
-        <div className="relative grid size-40 place-content-center">
-          <span className="absolute inset-0 rounded-full border-8 border-white/8" />
-          {finished ? (
-            <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} className={`absolute inset-0 rounded-full border-8 ${lost ? "border-coral" : "border-magenta"}`} />
-          ) : (
-            <motion.span className="absolute inset-0 rounded-full border-8 border-transparent border-t-magenta border-r-violet" animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1.4, ease: "linear" }} />
-          )}
-          <span className="font-display text-xl font-semibold tabular-nums">{folders ? folders.toLocaleString() : finished ? "Done" : "Starting"}</span>
-          {folders > 0 && <span className="text-xs text-muted">{folders === 1 ? "folder" : "folders"} checked</span>}
+    <main className="relative min-h-0 flex-1 overflow-y-auto">
+      <img src={dusk} alt="" className="fixed inset-x-0 top-12 bottom-0 h-[calc(100%-48px)] w-full object-cover object-bottom" />
+      {!rows ? (
+        <div className="relative max-w-[600px] px-12 pt-[12vh]">
+          <h1 className="font-display text-[44px] leading-[48px]">Find your GTA VI setup</h1>
+          <p className="mt-3 text-base leading-6 text-muted">Press scan and relax. It takes about a minute</p>
+          <button type="button" onClick={() => void start()} className="btn btn-main mt-8 !min-h-12 !px-6 text-base">
+            <Icon name="search" /> Scan my PC
+          </button>
         </div>
-        <div role="status">
-          <h1 className="text-xl">{!finished ? "Sit back and relax" : lost ? "No runner found" : "All set"}</h1>
-          <p className="text-[13px] text-muted">{!finished ? "Looking through your drives" : lost ? "Open the app to add yours by hand." : "Everything is loaded."}</p>
-        </div>
-      </div>
-      <section className="glass p-5">
-        <ul className="grid gap-1">
-          {STEPS.map(([name, Icon], i) => {
-            const r = rows[i] ?? { state: "waiting", text: "" };
-            return (
-              <li key={name} className={`flex min-h-12 items-center gap-3.5 transition-opacity duration-300 ${r.state === "waiting" ? "opacity-40" : ""}`}>
-                <Icon size={18} className={r.state === "busy" ? "text-peach" : "text-lilac"} />
-                <span className="min-w-0 flex-1">
-                  <b className="block font-semibold">{name}</b>
-                  <span className="block truncate text-[13px] text-muted" title={r.text}>
-                    {r.text || (r.state === "busy" ? "Looking" : finished ? "Skipped" : "Waiting")}
-                  </span>
-                </span>
-                {r.state === "done" && (
-                  <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={spring} className="sunset grid size-6 place-items-center rounded-full">
-                    <Check size={14} strokeWidth={3} aria-label="Found" />
-                  </motion.span>
-                )}
-                {r.state === "missing" && <Minus size={18} className="text-muted" aria-label="Not found" />}
-              </li>
-            );
-          })}
-        </ul>
-        <div className={`mt-4 flex justify-end gap-2 ${finished ? "" : "invisible"}`}>
-          {lost ? (
-            <>
-              <Button onClick={() => open("home")}>Open the app anyway</Button>
-              <Button main onClick={() => void start()}>
-                Scan again
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button onClick={() => open("home")}>See how my PC is doing</Button>
-              <Button main onClick={() => open("settings")}>
-                Change my settings
-              </Button>
-            </>
-          )}
-        </div>
-      </section>
+      ) : (
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={ease} className="relative grid min-h-full place-content-center p-6">
+          <section className="float grid w-[800px] max-w-full grid-cols-[248px_minmax(0,1fr)] divide-x divide-line">
+            <div className="grid content-center justify-items-center gap-6 p-6 text-center">
+              <Dial value={lost ? 0 : through} max={STEPS.length} size={192} big={folders ? folders.toLocaleString() : "0"} small={folders === 1 ? "folder checked" : "folders checked"} />
+              <div role="status">
+                <h1 className="font-display text-xl">{!finished ? "Sit back and relax" : lost ? "No runner found" : "All set"}</h1>
+                <p className="text-[13px] text-muted">{!finished ? "Looking through your drives" : lost ? "Open the app to add yours" : "Everything is loaded"}</p>
+              </div>
+            </div>
+            <div className="p-5">
+              <ul className="grid">
+                {STEPS.map(([name, icon], i) => {
+                  const r = rows[i] ?? { state: "waiting", text: "" };
+                  return (
+                    <li key={name} className={`flex min-h-13 items-center gap-4 transition-opacity ${r.state === "waiting" ? "opacity-50" : ""}`}>
+                      <Icon name={icon} size={18} className={r.state === "busy" ? "text-text" : "text-faint"} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium">{name}</span>
+                        <span className="block truncate text-[13px] text-muted" title={r.text}>
+                          {r.text || (r.state === "busy" ? "Looking" : finished ? "Skipped" : "Waiting")}
+                        </span>
+                      </span>
+                      {r.state === "done" && <Icon name="check" size={14} label="Found" className="text-good" />}
+                      {r.state === "missing" && <Icon name="dash" size={14} label="Not found" className="text-faint" />}
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className={`mt-4 flex justify-end gap-2 ${finished ? "" : "invisible"}`}>
+                <Button onClick={() => open("home")}>{lost ? "Open the app anyway" : "Go to Home"}</Button>
+                <Button main onClick={() => (lost ? void start() : open("settings"))}>
+                  {lost ? "Scan again" : "Change my settings"}
+                </Button>
+              </div>
+            </div>
+          </section>
+        </motion.div>
+      )}
     </main>
   );
 }
