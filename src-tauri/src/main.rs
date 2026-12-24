@@ -84,7 +84,7 @@ impl App {
         let open = self.running(r);
         match open.first() {
             None => Ok(()),
-            Some(p) => Err(format!("RUNNING:{} is open. Close it first, or it will write its old settings back.", p.name)),
+            Some(p) => Err(format!("RUNNING:{} would undo your change.", p.name)),
         }
     }
 
@@ -222,7 +222,7 @@ async fn close_runner(h: tauri::AppHandle) -> Res<()> {
             }
             std::thread::sleep(Duration::from_millis(250));
         }
-        Err("It is still open. It may be asking you to confirm. Close it by hand and try again.".into())
+        Err("It is still open. Close it by hand and try again.".into())
     })
     .await
 }

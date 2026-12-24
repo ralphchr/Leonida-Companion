@@ -1,10 +1,10 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ChevronDown, FolderSearch, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { Icon } from "./icons";
 import { useStore } from "./state";
-import { Button, Modal, spring } from "./ui";
+import { Button, ease, Modal } from "./ui";
 
 export function RunnerSwitcher() {
   const { over, run, setScanned } = useStore();
@@ -24,18 +24,18 @@ export function RunnerSwitcher() {
   }, []);
   const now = over?.current;
   const isOpen = !!over?.running.length;
-  const item = "flex min-h-10 w-full min-w-0 items-center gap-2.5 rounded-xl px-3 py-1 text-left hover:bg-white/8";
+  const item = "flex min-h-9 w-full min-w-0 items-center gap-3 rounded-lg px-3 py-1 text-left hover:bg-[#343138]";
   return (
     <div ref={box} className="relative">
-      <button type="button" aria-expanded={menu} aria-haspopup="menu" onClick={() => setMenu(!menu)} className="btn btn-soft !min-h-9 !px-4">
-        <i className={`size-2 rounded-full ${isOpen ? "bg-peach shadow-[0_0_8px_#FFC27A]" : now ? "bg-lilac" : "bg-white/30"}`} />
+      <button type="button" aria-expanded={menu} aria-haspopup="menu" onClick={() => setMenu(!menu)} className="btn btn-soft !min-h-8 !px-3 text-[13px]">
+        <i className={`size-2 rounded-full ${isOpen ? "bg-warn" : now ? "bg-good" : "bg-faint"}`} />
         {now?.name ?? (over ? "No runner found" : "Looking for runners")}
         {isOpen && <span className="text-xs font-normal text-muted">open</span>}
-        <ChevronDown size={15} className={`transition-transform ${menu ? "rotate-180" : ""}`} />
+        <Icon name="down" size={10} className={`text-muted transition-transform ${menu ? "rotate-180" : ""}`} />
       </button>
       <AnimatePresence>
         {menu && (
-          <motion.div role="menu" initial={{ opacity: 0, y: -8, x: "-50%" }} animate={{ opacity: 1, y: 0, x: "-50%" }} exit={{ opacity: 0, y: -8, x: "-50%" }} transition={spring} className="glass solid absolute top-11 left-1/2 z-30 w-84 p-2">
+          <motion.div role="menu" initial={{ opacity: 0, y: -4, x: "-50%" }} animate={{ opacity: 1, y: 0, x: "-50%" }} exit={{ opacity: 0, y: -4, x: "-50%" }} transition={ease} className="float absolute top-10 left-1/2 z-30 w-84 p-1">
             {over?.runners.map((r) => (
               <div key={r.key} className="flex items-center">
                 <button
@@ -48,24 +48,24 @@ export function RunnerSwitcher() {
                   }}
                 >
                   <span className="min-w-0 flex-1">
-                    <b className="font-semibold">{r.name}</b>
+                    {r.name}
                     <span className="block truncate text-xs text-muted">{r.exe ?? r.data}</span>
                   </span>
-                  {r.key === now?.key && <Check size={16} className="text-lilac" />}
+                  {r.key === now?.key && <Icon name="check" size={12} className="text-accent" />}
                 </button>
                 {r.key.startsWith("custom:") && (
-                  <button type="button" aria-label={`Remove ${r.name}`} className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:text-coral" onClick={() => void run("Removing", () => api.removeRunner(r.name))}>
-                    <Trash2 size={15} />
+                  <button type="button" aria-label={`Remove ${r.name}`} className="grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:text-bad" onClick={() => void run("Removing", () => api.removeRunner(r.name))}>
+                    <Icon name="trash" size={14} />
                   </button>
                 )}
               </div>
             ))}
-            {!!over?.runners.length && <hr className="my-1.5 border-white/8" />}
+            {!!over?.runners.length && <hr className="my-1 border-line" />}
             <button type="button" role="menuitem" className={item} onClick={() => (setMenu(false), setAdding(true))}>
-              <Plus size={16} /> Add my own runner
+              <Icon name="add" className="text-muted" /> Add my own runner
             </button>
             <button type="button" role="menuitem" className={item} onClick={() => (setMenu(false), setScanned(false))}>
-              <FolderSearch size={16} /> Scan this PC again
+              <Icon name="search" className="text-muted" /> Scan this PC again
             </button>
           </motion.div>
         )}
@@ -100,7 +100,7 @@ function AddRunner({ shown, onClose }: { shown: boolean; onClose: () => void }) 
   );
   return (
     <Modal open={shown} onClose={onClose} title="Add my own runner">
-      <div className="grid gap-3.5">
+      <div className="grid gap-4">
         {row("exe", "The runner's .exe file")}
         <label className="grid gap-1">
           Name
@@ -108,7 +108,7 @@ function AddRunner({ shown, onClose }: { shown: boolean; onClose: () => void }) 
         </label>
         {row("config", "Settings file", true)}
         {row("logs", "Log folder", true)}
-        <p className="text-[13px] text-muted">You get playtime, crash reports, cache cleaning and PC checks. Settings are only changed for runners the app knows.</p>
+        <p className="text-[13px] text-muted">Settings only work for runners the app knows</p>
         <div className="flex justify-end">
           <Button
             main
@@ -117,7 +117,7 @@ function AddRunner({ shown, onClose }: { shown: boolean; onClose: () => void }) 
               onClose();
               void run("Adding runner", async () => {
                 await api.addRunner({ name: f.name.trim(), exe: f.exe, config: f.config || null, logs: f.logs || null });
-                return `${f.name.trim()} was added.`;
+                return `${f.name.trim()} was added`;
               });
             }}
           >

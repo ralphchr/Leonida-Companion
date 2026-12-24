@@ -1,9 +1,9 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { FolderInput, Lock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, gb, type Folder } from "../api";
+import { Icon } from "../icons";
 import { useLoad, useStore } from "../state";
-import { Bar, Button, Checkbox, Glass, Loading, Modal, PageTitle, Toggle } from "../ui";
+import { Bar, Button, Checkbox, Loading, Modal, PageTitle, Panel, Toggle } from "../ui";
 
 const drive = (path: string) => path.slice(0, 2).toUpperCase();
 
@@ -30,13 +30,13 @@ export function Storage() {
 
   return (
     <>
-      <PageTitle title="Storage" text="Move big game folders to another drive and clear shader files other games left behind." />
-      <Glass title="Drives" className="mb-3">
+      <PageTitle title="Storage" />
+      <Panel title="Drives" className="mb-4">
         <div className="grid grid-cols-2 gap-x-8 gap-y-4">
           {over?.hardware.drives.map((d) => (
             <div key={d.letter}>
-              <div className="mb-1.5 flex justify-between">
-                <b className="font-semibold">{d.letter}</b>
+              <div className="mb-2 flex justify-between">
+                <span className="font-medium">{d.letter}</span>
                 <span className="text-muted">
                   {Math.round(d.freeGb)} GB free of {Math.round(d.totalGb)} GB
                 </span>
@@ -45,17 +45,17 @@ export function Storage() {
             </div>
           ))}
         </div>
-      </Glass>
+      </Panel>
 
-      <Glass title="Runner folders" className="mb-3">
-        {folders.error && <p className="text-coral">{folders.error}</p>}
+      <Panel title="Runner folders" className="mb-4">
+        {folders.error && <p className="text-bad">{folders.error}</p>}
         {!folders.data && !folders.error && <Loading text="Measuring folders" />}
-        {folders.data?.length === 0 && <p className="text-muted">This runner has no folders that can be moved.</p>}
-        <ul className="divide-y divide-white/6">
+        {folders.data?.length === 0 && <p className="text-muted">No folders to move</p>}
+        <ul className="divide-y divide-line">
           {folders.data?.map((f) => (
             <li key={f.id} className="flex items-center gap-4 py-3">
               <div className="min-w-0 flex-1">
-                <b className="font-semibold">{f.label}</b>
+                <span className="font-medium">{f.label}</span>
                 <p className="truncate text-[13px] text-muted" title={f.path}>
                   {f.path}
                 </p>
@@ -66,18 +66,18 @@ export function Storage() {
               </span>
               {f.movable ? (
                 <Button onClick={() => void choose(f)}>
-                  <FolderInput size={16} /> Move
+                  <Icon name="move" /> Move
                 </Button>
               ) : (
-                <span className="w-28 text-right text-xs text-muted">This runner cannot use another folder</span>
+                <span className="w-28 text-right text-xs text-muted">Cannot be moved</span>
               )}
             </li>
           ))}
         </ul>
-        {folders.data?.some((f) => !f.path.toUpperCase().startsWith("C:")) && <p className="mt-2 text-[13px] text-muted">Moving a folder only frees space on C: if the folder is on C: now.</p>}
-      </Glass>
+        {folders.data?.some((f) => !f.path.toUpperCase().startsWith("C:")) && <p className="mt-2 text-[13px] text-muted">Moving only helps for folders on C:</p>}
+      </Panel>
 
-      <Glass
+      <Panel
         title="Shader caches"
         aside={
           <Button
@@ -86,7 +86,7 @@ export function Storage() {
             onClick={() =>
               void run("Cleaning", async () => {
                 const r = await api.clean([...picked], unlocked);
-                return `Freed ${gb(r.freed)}.${r.skipped ? ` ${r.skipped.toLocaleString()} ${r.skipped === 1 ? "file is" : "files are"} in use and stayed.` : ""}`;
+                return `Freed ${gb(r.freed)}.${r.skipped ? ` ${r.skipped.toLocaleString()} ${r.skipped === 1 ? "file" : "files"} in use` : ""}`;
               })
             }
           >
@@ -94,13 +94,13 @@ export function Storage() {
           </Button>
         }
       >
-        <p className="mb-2 text-muted">Safe to clear. Games build these files again, so the first start afterwards takes a little longer.</p>
+        <p className="mb-2 text-muted">Safe to clear. The next start takes a bit longer</p>
         {!caches.data && <Loading text="Measuring caches" />}
-        <ul className="divide-y divide-white/6">
+        <ul className="divide-y divide-line">
           {caches.data?.map((c) => {
             const locked = c.protected && !unlocked;
             return (
-              <li key={c.id} className="flex items-center gap-4 py-2.5">
+              <li key={c.id} className="flex items-center gap-4 py-3">
                 <Checkbox
                   label={`Clean ${c.label}`}
                   on={picked.has(c.id)}
@@ -115,12 +115,12 @@ export function Storage() {
                 <div className="min-w-0 flex-1">
                   {c.label}
                   {c.protected && (
-                    <span className="ml-2 inline-flex items-center gap-1 text-xs text-lilac">
-                      <Lock size={12} /> Protected
+                    <span className="ml-2 inline-flex items-center gap-1 text-xs text-muted">
+                      <Icon name="lock" size={12} /> Protected
                     </span>
                   )}
                   <p className="truncate text-xs text-muted" title={c.path}>
-                    {c.protected ? "Clearing this means a long shader rebuild. Only do it if a runner update asks for it." : c.path}
+                    {c.protected ? "Takes long to rebuild" : c.path}
                   </p>
                 </div>
                 <span className="text-muted tabular-nums">{gb(c.bytes)}</span>
@@ -138,23 +138,23 @@ export function Storage() {
                 if (!v) setPicked(new Set([...picked].filter((id) => !caches.data?.find((c) => c.id === id)?.protected)));
               }}
             />
-            Let me clear the GTA VI cache too
+            Unlock the GTA VI cache
           </div>
         )}
-      </Glass>
+      </Panel>
 
       <Modal open={!!move} onClose={() => setMove(null)} title={`Move ${move?.folder.label.toLowerCase()}?`}>
         {move && (
           <>
             <p className="text-muted">
               {gb(move.folder.size.bytes)} will move to <span className="text-text">{move.parent}</span>.
-              {drive(move.folder.path) === drive(move.parent) && " That is the same drive, so it frees no space."}
+              {drive(move.folder.path) === drive(move.parent) && " Same drive, so it frees no space."}
             </p>
             <ol className="mt-3 grid list-decimal gap-1 pl-5 text-muted">
-              {move.folder.id === "data" && <li>Your saves are backed up.</li>}
-              <li>Every file is copied and checked.</li>
-              <li>The runner is pointed at the new folder.</li>
-              <li>Only then the old copy is removed.</li>
+              {move.folder.id === "data" && <li>Saves are backed up</li>}
+              <li>Files are copied and checked</li>
+              <li>The runner uses the new folder</li>
+              <li>The old copy is removed</li>
             </ol>
             <div className="mt-5 flex justify-end gap-2">
               <Button onClick={() => setMove(null)}>Cancel</Button>

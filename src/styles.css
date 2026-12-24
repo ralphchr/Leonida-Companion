@@ -2,17 +2,24 @@
 
 @theme {
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  --color-ink: #0a0912;
-  --color-ink2: #120f1e;
-  --color-violet: #7c5cff;
-  --color-lilac: #b3a1ff;
-  --color-magenta: #ec4899;
-  --color-coral: #ff8e63;
-  --color-peach: #ffc27a;
-  --color-text: #f7f5ff;
-  --color-muted: #aba5c4;
-  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Road signs and car instruments use this lettering, and every Windows PC has it. */
+  --font-display: Bahnschrift, "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --font-icon: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+  --color-side: #0e0d0f;
+  --color-page: #131214;
+  --color-card: #1a191c;
+  --color-raised: #262428;
+  --color-line: rgb(240 237 234 / 0.08);
+  --color-text: #f0edea;
+  --color-muted: #aaa5a7;
+  --color-faint: #8d888b;
+  /* Pink only ever means "this one is on". */
+  --color-accent: #ff6b8b;
+  --color-warn: #f0b35a;
+  --color-bad: #f4654f;
+  --color-good: #5dbd86;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --default-transition-timing-function: var(--ease-out);
 }
 
 @layer base {
@@ -28,10 +35,9 @@
     margin: 0;
     overflow: hidden;
     color: var(--color-text);
-    font: 14px/1.5 var(--font-sans);
-    background: var(--color-ink);
+    font: 14px/20px var(--font-sans);
+    background: var(--color-page);
     user-select: none;
-    -webkit-font-smoothing: antialiased;
   }
   button:not(:disabled),
   select,
@@ -39,114 +45,218 @@
     cursor: pointer;
   }
   :focus-visible {
-    outline: 2px solid var(--color-lilac);
+    outline: 2px solid var(--color-text);
     outline-offset: 2px;
   }
   ::-webkit-scrollbar {
-    width: 10px;
+    width: 12px;
   }
   ::-webkit-scrollbar-thumb {
-    border: 3px solid transparent;
-    border-radius: 9px;
-    background: rgb(255 255 255 / 0.16) padding-box;
+    border: 4px solid transparent;
+    border-radius: 8px;
+    background: rgb(240 237 234 / 0.16) padding-box;
   }
   h1,
   h2,
   h3 {
-    font-family: var(--font-display);
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    font-weight: 500;
   }
 }
 
 @layer components {
-  /* Dusk behind the glass. It never moves, so the app costs nothing while a game runs. */
-  .dusk {
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    background:
-      radial-gradient(60rem 34rem at 88% 108%, rgb(255 142 99 / 0.26), transparent 62%),
-      radial-gradient(52rem 38rem at 62% 116%, rgb(236 72 153 / 0.24), transparent 64%),
-      radial-gradient(56rem 40rem at 4% -14%, rgb(124 92 255 / 0.26), transparent 62%),
-      linear-gradient(180deg, var(--color-ink), var(--color-ink2));
+  .icon {
+    display: inline-block;
+    flex: none;
+    width: 1em;
+    font-family: var(--font-icon);
+    font-weight: 400;
+    line-height: 1;
+    text-align: center;
   }
-  .glass {
-    border: 1px solid rgb(255 255 255 / 0.07);
-    border-radius: 20px;
-    background: rgb(20 17 34 / 0.72);
-    -webkit-backdrop-filter: blur(18px);
-    backdrop-filter: blur(18px);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.1),
-      0 12px 32px -18px rgb(0 0 0 / 0.7);
+  .panel {
+    border: 1px solid var(--color-line);
+    border-radius: 12px;
+    background: var(--color-card);
+  }
+  /* Menus, messages and dialogs that sit above the page. */
+  .float {
+    border: 1px solid rgb(240 237 234 / 0.12);
+    border-radius: 12px;
+    background: #201e22;
+    box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
   }
   .well {
-    border: 1px solid rgb(255 255 255 / 0.06);
-    border-radius: 14px;
-    background: rgb(8 7 16 / 0.45);
-  }
-  .solid {
-    background: #1a1630;
-    backdrop-filter: none;
-  }
-  .sunset {
-    background: linear-gradient(100deg, #6a47f5, #d6317f 62%, #d9572f);
+    border: 1px solid var(--color-line);
+    border-radius: 8px;
+    background: var(--color-page);
   }
   .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    min-height: 38px;
-    padding: 0 18px;
-    border-radius: 999px;
-    font-weight: 600;
+    min-height: 36px;
+    padding: 0 16px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    font-weight: 500;
     white-space: nowrap;
     transition:
-      transform 0.18s var(--ease-spring),
-      filter 0.18s,
-      background 0.18s;
+      transform 0.14s var(--ease-out),
+      color 0.14s,
+      background-color 0.14s;
   }
   .btn:active:not(:disabled) {
-    transform: scale(0.97);
+    transform: scale(0.98);
   }
   .btn:disabled {
     opacity: 0.45;
   }
   .btn-main {
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.35),
-      0 8px 26px -10px rgb(236 72 153 / 0.65);
+    color: var(--color-page);
+    background: var(--color-text);
   }
   .btn-main:hover:not(:disabled) {
-    filter: brightness(1.1);
+    background: #fff;
   }
   .btn-soft {
-    border: 1px solid rgb(255 255 255 / 0.1);
-    background: rgb(255 255 255 / 0.06);
+    border-color: var(--color-line);
+    background: var(--color-raised);
   }
   .btn-soft:hover:not(:disabled) {
-    background: rgb(255 255 255 / 0.12);
+    background: #323036;
   }
   .field {
     min-height: 36px;
     padding: 0 12px;
-    border: 1px solid rgb(255 255 255 / 0.12);
-    border-radius: 12px;
+    border: 1px solid var(--color-line);
+    border-radius: 8px;
     color: var(--color-text);
-    background: #1a1630;
+    background: var(--color-raised);
+    transition: background-color 0.14s;
+  }
+  .field:hover {
+    background: #2d2b30;
   }
   .mono {
-    font: 12px/1.5 "Cascadia Mono", Consolas, monospace;
+    font: 12px/20px "Cascadia Mono", Consolas, monospace;
     user-select: text;
+  }
+
+  /* A real select, so the keyboard and screen readers keep working. Only its looks are ours. */
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+  select.field {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  select::picker-icon {
+    content: "\E70D";
+    color: var(--color-muted);
+    font: 10px/1 var(--font-icon);
+    transition: rotate 0.16s var(--ease-out);
+  }
+  select:open::picker-icon {
+    rotate: 180deg;
+  }
+  ::picker(select) {
+    margin-block: 4px;
+    position-try-order: normal;
+    padding: 4px;
+    border: 1px solid rgb(240 237 234 / 0.12);
+    border-radius: 12px;
+    color: var(--color-text);
+    background: #201e22;
+    box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
+    opacity: 0;
+    translate: 0 -4px;
+    transition:
+      opacity 0.16s var(--ease-out),
+      translate 0.16s var(--ease-out),
+      overlay 0.16s allow-discrete,
+      display 0.16s allow-discrete;
+  }
+  ::picker(select):popover-open {
+    opacity: 1;
+    translate: 0;
+    @starting-style {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+  option {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    color: var(--color-muted);
+  }
+  option:hover,
+  option:focus-visible {
+    outline: none;
+    color: var(--color-text);
+    background: #343138;
+  }
+  option:checked {
+    color: var(--color-text);
+    font-weight: 500;
+  }
+  option::checkmark {
+    content: "\E73E";
+    order: 1;
+    margin-left: auto;
+    color: var(--color-accent);
+    font: 12px/1 var(--font-icon);
+  }
+
+  /* A lever on a scale. Each tick is a value it can stop at. */
+  .range {
+    appearance: none;
+    height: 28px;
+    background: repeating-linear-gradient(90deg, var(--color-faint) 0 1px, transparent 1px calc((100% - 1px) / var(--steps))) center bottom / calc(100% - 8px) 6px no-repeat;
+  }
+  .range::-webkit-slider-runnable-track {
+    height: 16px;
+    margin-bottom: 8px;
+    background: linear-gradient(90deg, var(--color-text) var(--at), rgb(240 237 234 / 0.16) var(--at)) center / 100% 2px no-repeat;
+  }
+  .range::-webkit-slider-thumb {
+    appearance: none;
+    width: 8px;
+    height: 16px;
+    border-radius: 3px;
+    background: var(--color-accent);
+  }
+  .needle {
+    transform: rotate(var(--turn));
+    transform-origin: 100px 100px;
+    transition: transform 0.7s var(--ease-out);
+    @starting-style {
+      transform: rotate(-135deg);
+    }
+  }
+  /* A meter made of ticks. */
+  .meter {
+    height: 8px;
+    background: rgb(240 237 234 / 0.12);
+    mask: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 4px);
+  }
+  input[type="number"]::-webkit-inner-spin-button {
+    appearance: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
-  ::after {
+  ::after,
+  ::picker(select) {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
