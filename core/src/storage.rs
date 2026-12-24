@@ -141,7 +141,10 @@ pub struct Cache {
     pub protected: bool,
 }
 
-fn steam_libraries() -> Vec<PathBuf> {
+fn steam_libraries(env: &Env) -> Vec<PathBuf> {
+    if env.is_sandbox() {
+        return vec![];
+    }
     let Ok(root) = RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\Valve\Steam").and_then(|k| k.get_value::<String, _>("SteamPath")) else {
         return vec![];
     };
@@ -167,7 +170,7 @@ pub fn caches(env: &Env, runner_cache: Option<&Path>) -> Vec<Cache> {
     for n in ["DxCache", "DxcCache", "GLCache", "OglCache", "VkCache"] {
         spots.push(("AMD", format!("AMD {n}"), env.local.join("AMD").join(n), false));
     }
-    for lib in steam_libraries() {
+    for lib in steam_libraries(env) {
         spots.push(("Steam", format!("Steam shader cache ({})", lib.display()), lib.join(r"steamapps\shadercache"), false));
     }
     if let Some(c) = runner_cache {
@@ -273,10 +276,10 @@ mod tests {
         let (from, busy) = (d.path().join("data"), d.path().join("busy"));
         fill(&from);
         fill(&busy);
-        let missing = Change::Json { file: d.path().join("none.json"), path: vec!["a".into(), "b".into()], value: 1.into() };
+        let missing = [Change::Json { file: d.path().join("none.json"), path: vec!["a".into(), "b".into()], value: 1.into() }];
         let go = |to: &Path, c: &[Change]| relocate(&e, "data", &from, to, &[], c, &|_, _| {}).is_err();
-        assert!(go(&busy, &[missing.clone()]) && go(&from.join("in"), &[missing.clone()]) && go(&d.path().join("x"), &[]));
-        assert!(go(&d.path().join("y"), &[missing]));
+        assert!(go(&busy, &missing) && go(&from.join("in"), &missing) && go(&d.path().join("x"), &[]));
+        assert!(go(&d.path().join("y"), &missing));
         assert!(from.join("f299").exists() && !d.path().join("y").exists());
     }
 
