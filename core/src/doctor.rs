@@ -2,7 +2,7 @@
 use crate::{
     crashes::{code_words, Crash},
     hardware::Hardware,
-    logs::Session,
+    logs::{Perf, Session},
     optimizer::{budget, Telemetry},
     settings,
 };
@@ -183,7 +183,7 @@ pub fn diagnose(i: &Input) -> Vec<Finding> {
         add("vram", if spilled || stuck { Level::Bad } else { Level::Warn }, "Graphics memory runs full", detail.into(), ev, fix("Free up graphics memory", c));
     }
 
-    let low_commit = perf.commit_error || perf.min_commit_mb.is_some_and(|m| m < 1024.0);
+    let low_commit = ran_out(&perf);
     if !i.hw.pagefile_managed {
         add(
             "pagefile", if low_commit { Level::Bad } else { Level::Warn }, "Windows memory is not set to automatic",
@@ -200,17 +200,20 @@ pub fn diagnose(i: &Input) -> Vec<Finding> {
     }
 
     if let Some(c) = i.crashes.first() {
-        crash(c, i, low_commit, &mut add);
+        crash(c, i, &mut add);
     } else if let Some(s) = i.sessions.iter().rev().find(|s| s.crash.is_some()) {
         add("crash", Level::Warn, "The game crashed", "The launcher noticed a crash, but no report was saved.".into(), s.crash.iter().cloned().collect(), None);
     }
 
-    if let Some((file, line)) = i.exe_dir.and_then(mfg_problem) {
-        let off = i.now.get("useMfgUnlocker") == Some(&json!(true));
+    // With the unlocker off, its log is a leftover from an earlier day.
+    let unlocker = i.now.get("useMfgUnlocker");
+    if let Some((file, line)) = i.exe_dir.filter(|_| unlocker != Some(&json!(false))).and_then(mfg_problem) {
+        let off = unlocker == Some(&json!(true));
         add("mfg", Level::Warn, "The frame generation unlocker reported a problem", "RTX 40 and 50 cards do not need it for 2x frame generation.".into(), vec![format!("{file}: {line}")], off.then(|| fix("Turn the unlocker off", vec![("useMfgUnlocker".into(), json!(false))])).flatten());
     }
     if out.iter().all(|f| f.level > Level::Warn) {
-        out.push(Finding { id: "ok", level: Level::Good, title: "No problems found".into(), detail: "Logs, memory and crash reports all look fine.".into(), evidence: vec![], fix: None });
+        let detail = if i.sessions.is_empty() { "Your Windows memory and variables look fine. There are no game logs to check yet." } else { "Logs, memory and crash reports all look fine." };
+        out.push(Finding { id: "ok", level: Level::Good, title: "No problems found".into(), detail: detail.into(), evidence: vec![], fix: None });
     }
     out.sort_by(|a, b| a.level.partial_cmp(&b.level).unwrap_or(std::cmp::Ordering::Equal));
     out
@@ -218,7 +221,14 @@ pub fn diagnose(i: &Input) -> Vec<Finding> {
 
 type Add<'a> = &'a mut dyn FnMut(&'static str, Level, &str, String, Vec<String>, Option<Fix>);
 
-fn crash(c: &Crash, i: &Input, low_commit: bool, add: Add) {
+/// Windows had almost no memory left to hand out.
+fn ran_out(p: &Perf) -> bool {
+    p.commit_error || p.min_commit_mb.is_some_and(|m| m < 1024.0)
+}
+
+fn crash(c: &Crash, i: &Input, add: Add) {
+    // Only the session it happened in says something about this crash.
+    let then = i.sessions.iter().find(|s| (s.start - 60.0..s.end + 120.0).contains(&c.time)).map(|s| &s.perf);
     let recent = crate::now() - c.time < 14.0 * 86400.0;
     let level = if recent { Level::Bad } else { Level::Info };
     let m = c.module.to_lowercase();
@@ -227,8 +237,8 @@ fn crash(c: &Crash, i: &Input, low_commit: bool, add: Add) {
     // Only offer to turn off what is on right now.
     let hooks: Vec<(String, Value)> = ["rainFix", "weatherFix", "useMfgUnlocker"].iter().filter(|h| i.now.get(**h) == Some(&json!(true))).map(|h| (h.to_string(), json!(false))).collect();
     let warp = (i.now.get("frame_warp") == Some(&json!("on"))).then(|| ("frame_warp".to_string(), json!("off")));
-    let device = matches!(c.code.as_str(), "0x887A0005" | "0x887A0006" | "0x887A0007") || i.sessions.last().is_some_and(|s| s.perf.device_removed);
-    let memory = low_commit || matches!(c.code.as_str(), "0xC0000017" | "0xC000012D") || c.detail.contains("1455");
+    let device = matches!(c.code.as_str(), "0x887A0005" | "0x887A0006" | "0x887A0007") || then.is_some_and(|p| p.device_removed);
+    let memory = then.is_some_and(ran_out) || matches!(c.code.as_str(), "0xC0000017" | "0xC000012D") || c.detail.contains("1455");
     let (why, f) = if memory {
         ("Windows had almost no memory left at that moment. That points to the page file, not to your graphics card.", (!i.hw.pagefile_managed).then(|| Fix::Pagefile { label: "Let Windows manage it".into() }))
     } else if device {
@@ -324,6 +334,32 @@ mod tests {
         assert!(say(json!({}), at("0x887a0005", "x.dll")).detail.contains("driver reset"));
         assert!(say(json!({}), at("0xc0000017", "x.dll")).detail.contains("page file"));
         assert!(say(json!({}), at("0xc0000005", "nvwgf2umx.dll")).detail.contains("graphics driver"));
+    }
+
+    #[test]
+    fn a_crash_is_judged_by_its_own_session() {
+        let now = crate::now();
+        let mut starved = session().remove(0);
+        (starved.start, starved.end) = (now - 1000.0, now);
+        starved.perf = Perf { min_commit_mb: Some(300.0), ..Default::default() };
+        let say = |ago: f64| {
+            let c = parse_crashes_log(&format!("unix time {}, process 1\nlarp: unhandled exception 0xc0000005 at x.dll+0x10 (x)", (now - ago) as u64));
+            run(json!({}), std::slice::from_ref(&starved), &c, &[], true).into_iter().find(|f| f.id == "crash").unwrap().detail
+        };
+        assert!(say(10.0).contains("no memory left"));
+        assert!(!say(90_000.0).contains("no memory left"));
+    }
+
+    #[test]
+    fn old_unlocker_logs_do_not_matter_once_it_is_off() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("RTXMFG-x.log"), "State: routeFailure=3").unwrap();
+        let hw = pc("NVIDIA GeForce RTX 4050", Vendor::Nvidia, 5920, 5152, 12);
+        let warns = |on: bool| {
+            let now = cfg(json!({ "useMfgUnlocker": on }));
+            diagnose(&Input { hw: &hw, now: &now, sessions: &[], crashes: &[], seen: None, env: &[], exe_dir: Some(d.path()) }).iter().any(|f| f.id == "mfg")
+        };
+        assert!(warns(true) && !warns(false));
     }
 
     #[test]
