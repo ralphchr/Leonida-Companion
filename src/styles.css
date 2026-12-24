@@ -1,0 +1,153 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --color-ink: #0a0912;
+  --color-ink2: #120f1e;
+  --color-violet: #7c5cff;
+  --color-lilac: #b3a1ff;
+  --color-magenta: #ec4899;
+  --color-coral: #ff8e63;
+  --color-peach: #ffc27a;
+  --color-text: #f7f5ff;
+  --color-muted: #aba5c4;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  :root {
+    color-scheme: dark;
+  }
+  body {
+    margin: 0;
+    overflow: hidden;
+    color: var(--color-text);
+    font: 14px/1.5 var(--font-sans);
+    background: var(--color-ink);
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+  }
+  button:not(:disabled),
+  select,
+  input[type="range"] {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-lilac);
+    outline-offset: 2px;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 9px;
+    background: rgb(255 255 255 / 0.16) padding-box;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+}
+
+@layer components {
+  /* Dusk behind the glass. It never moves, so the app costs nothing while a game runs. */
+  .dusk {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(60rem 34rem at 88% 108%, rgb(255 142 99 / 0.26), transparent 62%),
+      radial-gradient(52rem 38rem at 62% 116%, rgb(236 72 153 / 0.24), transparent 64%),
+      radial-gradient(56rem 40rem at 4% -14%, rgb(124 92 255 / 0.26), transparent 62%),
+      linear-gradient(180deg, var(--color-ink), var(--color-ink2));
+  }
+  .glass {
+    border: 1px solid rgb(255 255 255 / 0.07);
+    border-radius: 20px;
+    background: rgb(20 17 34 / 0.72);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.1),
+      0 12px 32px -18px rgb(0 0 0 / 0.7);
+  }
+  .well {
+    border: 1px solid rgb(255 255 255 / 0.06);
+    border-radius: 14px;
+    background: rgb(8 7 16 / 0.45);
+  }
+  .solid {
+    background: #1a1630;
+    backdrop-filter: none;
+  }
+  .sunset {
+    background: linear-gradient(100deg, #6a47f5, #d6317f 62%, #d9572f);
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 0 18px;
+    border-radius: 999px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition:
+      transform 0.18s var(--ease-spring),
+      filter 0.18s,
+      background 0.18s;
+  }
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+  }
+  .btn-main {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.35),
+      0 8px 26px -10px rgb(236 72 153 / 0.65);
+  }
+  .btn-main:hover:not(:disabled) {
+    filter: brightness(1.1);
+  }
+  .btn-soft {
+    border: 1px solid rgb(255 255 255 / 0.1);
+    background: rgb(255 255 255 / 0.06);
+  }
+  .btn-soft:hover:not(:disabled) {
+    background: rgb(255 255 255 / 0.12);
+  }
+  .field {
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid rgb(255 255 255 / 0.12);
+    border-radius: 12px;
+    color: var(--color-text);
+    background: #1a1630;
+  }
+  .mono {
+    font: 12px/1.5 "Cascadia Mono", Consolas, monospace;
+    user-select: text;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
