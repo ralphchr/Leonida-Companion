@@ -172,21 +172,6 @@
     color: var(--color-text);
     background: #1d1a28;
     box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
-    opacity: 0;
-    translate: 0 -4px;
-    transition:
-      opacity 0.16s var(--ease-out),
-      translate 0.16s var(--ease-out),
-      overlay 0.16s allow-discrete,
-      display 0.16s allow-discrete;
-  }
-  ::picker(select):popover-open {
-    opacity: 1;
-    translate: 0;
-    @starting-style {
-      opacity: 0;
-      translate: 0 -4px;
-    }
   }
   option {
     display: flex;
@@ -242,8 +227,7 @@
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
-  ::after,
-  ::picker(select) {
+  ::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }

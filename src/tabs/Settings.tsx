@@ -45,7 +45,7 @@ export function Settings() {
   const seen = Object.values(data.proof?.seen ?? {});
   const count = (k: keyof typeof SEEN) => seen.filter((x) => x === k).length;
   const proof = data.proof
-    ? `The game confirmed ${count("loaded")} settings on ${when(data.proof.time)}${count("waiting") ? `, ${count("waiting")} waiting for the next start` : ""}`
+    ? `The game confirmed ${count("loaded")} settings on ${when(data.proof.time)}${count("waiting") ? `, ${count("waiting")} waiting` : ""}`
     : "Play once to see which settings the game loads";
 
   return (
