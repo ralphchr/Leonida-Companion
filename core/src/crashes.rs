@@ -78,7 +78,7 @@ pub fn read(title_dir: &Path) -> Vec<Crash> {
         // Windows reuses process numbers, so the time has to match as well.
         match out.iter_mut().find(|c| c.process == process && (c.time - time).abs() < 600.0) {
             Some(c) => c.context = context,
-            None => out.push(Crash { time, process, detail: "The game wrote a report, but the runner logged no error code.".into(), context, ..Default::default() }),
+            None => out.push(Crash { time, process, detail: "No error code was logged".into(), context, ..Default::default() }),
         }
     }
     out.sort_by(|a, b| b.time.total_cmp(&a.time));

@@ -61,10 +61,10 @@ pub struct Bottleneck {
 pub fn risky_env(name: &str, value: &str) -> Option<&'static str> {
     match name.to_ascii_uppercase().as_str() {
         "LARP_KEEP_GRAPHICS_PIPELINES" if ["base", "all"].contains(&value.trim().to_ascii_lowercase().as_str()) => {
-            Some("Keeps tens of thousands of shaders loaded, which can overflow 6 to 8 GB cards and system memory.")
+            Some("Fills your graphics memory with shaders.")
         }
-        "LARP_D3D12_DEBUG" | "LARP_D3D12_GBV" if value != "0" => Some("A developer check that makes the game very slow."),
-        "LARP_DEFER_LISTS" if value == "0" => Some("An old workaround that now makes driving stutter."),
+        "LARP_D3D12_DEBUG" | "LARP_D3D12_GBV" if value != "0" => Some("Makes the game very slow."),
+        "LARP_DEFER_LISTS" if value == "0" => Some("Makes driving stutter."),
         _ => None,
     }
 }
@@ -79,7 +79,7 @@ fn fix(label: &str, changes: Vec<(String, Value)>) -> Option<Fix> {
 
 pub fn bottleneck(s: Option<&Session>, now: &Map<String, Value>) -> Bottleneck {
     let mut b = Bottleneck {
-        kind: "unknown", headline: "Play for a few minutes first".into(), advice: "The meter needs a session with some time in the open world.".into(),
+        kind: "unknown", headline: "Play for a few minutes first".into(), advice: "Then this shows what slows you down".into(),
         cpu: 0.0, gpu: 0.0, shaders: 0.0, memory: 0.0, fps: 0.0, cap: 0.0, frame_ms: 0.0, draws: 0.0, hitches: 0, fix: None,
     };
     let Some(s) = s.filter(|s| s.perf.reports > 0) else { return b };
@@ -98,20 +98,20 @@ pub fn bottleneck(s: Option<&Session>, now: &Map<String, Value>) -> Bottleneck {
     if b.cap > 0.0 && p.fps >= b.cap * 0.97 {
         b.kind = "none";
         b.headline = format!("Nothing. You hold your {:.0} FPS limit", b.cap);
-        b.advice = "Your PC keeps up. Raise the limit or the visuals if you want more.".into();
+        b.advice = "You can raise the limit or the visuals".into();
         return b;
     }
     let top = b.cpu.max(b.gpu).max(b.shaders).max(b.memory);
     let (kind, headline, advice, changes) = if all == 0.0 {
-        ("unknown", "No long frames were logged", "The game ran evenly, just below the limit.", vec![])
+        ("unknown", "No long frames were logged", "The game ran evenly", vec![])
     } else if top == b.shaders {
-        ("shaders", "Shaders are still being built", "This gets better by itself as you play. Let shader preparation finish before you start.", vec![])
+        ("shaders", "Shaders are still being built", "This gets better as you play", vec![])
     } else if top == b.memory {
-        ("memory", "Graphics memory is full", "Lower texture detail to free the most memory.", lighter(now, &["texture_detail", "streamBudget"]))
+        ("memory", "Graphics memory is full", "Lower the texture detail", lighter(now, &["texture_detail", "streamBudget"]))
     } else if top == b.gpu {
-        ("gpu", "Your graphics card", "Lower the upscaler quality to give it fewer pixels.", lighter(now, &["upscaler_mode"]))
+        ("gpu", "Your graphics card", "Lower the upscaler quality", lighter(now, &["upscaler_mode"]))
     } else {
-        ("cpu", "Your processor", "Fewer people, fewer cars and a shorter view distance give it less to do.", lighter(now, &["draw_scale", "crowd_density", "traffic_density"]))
+        ("cpu", "Your processor", "Lower crowds, traffic and view distance", lighter(now, &["draw_scale", "crowd_density", "traffic_density"]))
     };
     (b.kind, b.headline, b.advice, b.fix) = (kind, headline.into(), advice.into(), fix("Give it less work", changes));
     b
@@ -140,7 +140,7 @@ pub fn diagnose(i: &Input) -> Vec<Finding> {
     if let Some(n) = card.filter(|_| trapped) {
         add(
             "card-budget", Level::Bad, "Graphics memory limit is set too low",
-            format!("The limit is {n} MB but Windows allows {limit} MB. That leaves about {} MB, so the game never stops throwing textures away and loading them again.", settings::card_target(n)),
+            format!("It is {n} MB, but you can use {limit} MB"),
             vec![format!("cardBudget={n} budget_mb={limit} target_mb={}", settings::card_target(n))],
             fix("Set it to Automatic", vec![("cardBudget".into(), Value::Null)]),
         );
@@ -149,14 +149,14 @@ pub fn diagnose(i: &Input) -> Vec<Finding> {
     let risky: Vec<_> = i.env.iter().filter_map(|(n, v)| Some((n, v, risky_env(n, v)?))).collect();
     if !risky.is_empty() {
         add(
-            "env", Level::Bad, "A leftover Windows variable is hurting the game",
+            "env", Level::Bad, "A Windows variable is hurting the game",
             risky.iter().map(|r| r.2).collect::<Vec<_>>().join(" "),
             risky.iter().map(|r| format!("{}={}", r.0, r.1)).collect(),
             Some(Fix::Env { label: "Remove it".into(), names: risky.iter().map(|r| r.0.clone()).collect() }),
         );
     }
     if perf.pipelines > 50_000.0 {
-        add("pipelines", Level::Warn, "Too many shaders are kept loaded", format!("{:.0} shaders were in memory at once. Normal is under 20,000.", perf.pipelines), vec![format!("pipelines={:.0}", perf.pipelines)], None);
+        add("pipelines", Level::Warn, "Too many shaders are loaded", format!("{:.0} at once. Normal is under 20,000", perf.pipelines), vec![format!("pipelines={:.0}", perf.pipelines)], None);
     }
 
     let stuck = perf.card_reports > 0 && f64::from(perf.level4) / f64::from(perf.card_reports) > 0.5;
@@ -182,9 +182,9 @@ pub fn diagnose(i: &Input) -> Vec<Finding> {
             c.push(("dlssPreset".into(), json!("E")));
         }
         let detail = if spilled || i.seen.is_some_and(|t| t.peak_used_mb > t.median_budget_mb) {
-            "The game needed more graphics memory than your card can give. The rest spills into slower system memory, which you feel as stutter."
+            "The game needs more than your card has, which causes stutter"
         } else {
-            "The game sits right at the edge of your graphics memory and keeps lowering textures to fit."
+            "The game keeps lowering textures to fit"
         };
         add("vram", if spilled || stuck { Level::Bad } else { Level::Warn }, "Graphics memory runs full", detail.into(), ev, fix("Free up graphics memory", c));
     }
@@ -193,14 +193,14 @@ pub fn diagnose(i: &Input) -> Vec<Finding> {
     if !i.hw.pagefile_managed {
         add(
             "pagefile", if low_commit { Level::Bad } else { Level::Warn }, "Windows memory is not set to automatic",
-            "The game needs a lot of backup memory on disk (the page file). When it is too small the game closes without a message.".into(),
+            "A small page file can close the game without a message".into(),
             vec![format!("Page file: {}", i.hw.pagefile_text)],
             Some(Fix::Pagefile { label: "Let Windows manage it".into() }),
         );
     } else if low_commit {
         add(
             "commit", Level::Warn, "Windows almost ran out of memory",
-            "Close browsers and other big programs before you play, and keep at least 20 GB free on your Windows drive so the page file can grow.".into(),
+            "Close big programs first and keep 20 GB free on your Windows drive".into(),
             vec![format!("Lowest free memory while playing: {:.0} MB", perf.min_commit_mb.unwrap_or(0.0))], None,
         );
     }
@@ -208,17 +208,17 @@ pub fn diagnose(i: &Input) -> Vec<Finding> {
     if let Some(c) = i.crashes.first() {
         crash(c, i, &mut add);
     } else if let Some(s) = i.sessions.iter().rev().find(|s| s.crash.is_some()) {
-        add("crash", Level::Warn, "The game crashed", "The launcher noticed a crash, but no report was saved.".into(), s.crash.iter().cloned().collect(), None);
+        add("crash", Level::Warn, "The game crashed", "No report was saved".into(), s.crash.iter().cloned().collect(), None);
     }
 
     // With the unlocker off, its log is a leftover from an earlier day.
     let unlocker = i.now.get("useMfgUnlocker");
     if let Some((file, line)) = i.exe_dir.filter(|_| unlocker != Some(&json!(false))).and_then(mfg_problem) {
         let off = unlocker == Some(&json!(true));
-        add("mfg", Level::Warn, "The frame generation unlocker reported a problem", "RTX 40 and 50 cards do not need it for 2x frame generation.".into(), vec![format!("{file}: {line}")], off.then(|| fix("Turn the unlocker off", vec![("useMfgUnlocker".into(), json!(false))])).flatten());
+        add("mfg", Level::Warn, "The frame generation unlocker has a problem", "RTX 40 and 50 cards do not need it".into(), vec![format!("{file}: {line}")], off.then(|| fix("Turn the unlocker off", vec![("useMfgUnlocker".into(), json!(false))])).flatten());
     }
     if out.iter().all(|f| f.level > Level::Warn) {
-        let detail = if i.sessions.is_empty() { "Your Windows memory and variables look fine. There are no game logs to check yet." } else { "Logs, memory and crash reports all look fine." };
+        let detail = if i.sessions.is_empty() { "There are no game logs to check yet" } else { "Logs, memory and crash reports look fine" };
         out.push(Finding { id: "ok", level: Level::Good, title: "No problems found".into(), detail: detail.into(), evidence: vec![], fix: None });
     }
     out.sort_by(|a, b| a.level.partial_cmp(&b.level).unwrap_or(std::cmp::Ordering::Equal));
@@ -246,20 +246,20 @@ fn crash(c: &Crash, i: &Input, add: Add) {
     let device = matches!(c.code.as_str(), "0x887A0005" | "0x887A0006" | "0x887A0007") || then.is_some_and(|p| p.device_removed);
     let memory = then.is_some_and(ran_out) || matches!(c.code.as_str(), "0xC0000017" | "0xC000012D") || c.detail.contains("1455");
     let (why, f) = if memory {
-        ("Windows had almost no memory left at that moment. That points to the page file, not to your graphics card.", (!i.hw.pagefile_managed).then(|| Fix::Pagefile { label: "Let Windows manage it".into() }))
+        ("Windows had almost no memory left. Check your page file", (!i.hw.pagefile_managed).then(|| Fix::Pagefile { label: "Let Windows manage it".into() }))
     } else if device {
-        ("The graphics driver reset. Full graphics memory, an overclock or an old driver are the usual reasons.", fix("Free up graphics memory", lighter(i.now, &["texture_detail", "upscaler_mode"]).into_iter().chain(warp).collect()))
+        ("The graphics driver reset. Often full memory, an overclock or an old driver", fix("Free up graphics memory", lighter(i.now, &["texture_detail", "upscaler_mode"]).into_iter().chain(warp).collect()))
     } else if ["nvngx", "sl.", "mfg", "xess", "fidelityfx"].iter().any(|n| m.starts_with(n) || m.contains("mfgunlocker")) {
-        ("It happened inside the upscaler or frame generation.", fix("Use the safe setup", hooks.into_iter().filter(|h| h.0 == "useMfgUnlocker").chain(warp).collect()))
+        ("It happened in the upscaler or frame generation", fix("Use the safe setup", hooks.into_iter().filter(|h| h.0 == "useMfgUnlocker").chain(warp).collect()))
     } else if ["nvwgf2", "nvd3d", "amdxc", "atidxx"].iter().any(|n| m.starts_with(n)) {
-        ("It happened inside the graphics driver. Install the newest driver, or go back one version if this began after an update.", None)
+        ("It happened in the graphics driver. Try a newer or older one", None)
     } else {
         let game = m.starts_with("larp-image");
         let f = fix("Turn off risky extras", hooks.into_iter().chain(warp).collect());
         match (game, f.is_some()) {
-            (true, true) => ("It happened inside the game itself, not in Windows or the driver. Extras that change the game while it runs are the first thing to turn off.", f),
-            (true, false) => ("It happened inside the game itself. The risky extras are already off, so this is most likely a runner bug. Look for an update and load an earlier save if it happens at the same spot.", None),
-            _ => ("It happened inside the runner. Turning off extras often helps, and so does an update.", f),
+            (true, true) => ("It happened in the game itself. Turn off extras first", f),
+            (true, false) => ("Likely a runner bug. Update it, or load an earlier save", None),
+            _ => ("It happened in the runner. Turn off extras or update it", f),
         }
     };
     let title = if recent { code_words(&c.code).to_string() } else { format!("An older crash: {}", code_words(&c.code).to_lowercase()) };
@@ -307,7 +307,7 @@ mod tests {
     fn low_card_budget_is_named_as_the_cause() {
         let f = run(json!({"cardBudget": 4500, "texture_detail": null}), &session(), &[], &[], true);
         assert_eq!(f[0].id, "card-budget");
-        assert!(f[0].detail.contains("3956") && f.iter().all(|x| x.id != "vram"));
+        assert!(f[0].evidence[0].contains("3956") && f.iter().all(|x| x.id != "vram"));
     }
 
     #[test]

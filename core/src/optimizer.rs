@@ -69,13 +69,13 @@ pub fn frame_warp_problem(exe: Option<&Path>, now: &Map<String, Value>) -> Optio
     let dir = exe?.parent()?;
     let found = dir.join("dlss").join(DLL).is_file() || dir.join(DLL).is_file() || Path::new(r"C:\ProgramData\NVIDIA\NGX\models\latewarp").is_dir();
     (now.get("frame_warp") == Some(&json!("on")) && !found)
-        .then(|| format!("Reflex 2 Frame Warp is on, but {DLL} is missing, so it does nothing. Use Get Runtimes in the launcher, or turn Frame Warp off."))
+        .then(|| "Frame Warp needs a file. Press Get Runtimes in the launcher".into())
 }
 
 pub fn plan(hw: &Hardware, now: &Map<String, Value>, goal: Goal, locks: &[String], seen: Option<&Telemetry>) -> Plan {
     let mut p = Plan::default();
     let Some(gpu) = &hw.gpu else {
-        p.warnings.push("No graphics card was found, so there is nothing to base settings on.".into());
+        p.warnings.push("No graphics card was found".into());
         return p;
     };
     let mut want = |id: &str, after: Value, selected: bool, why: &str| {
@@ -102,72 +102,72 @@ pub fn plan(hw: &Hardware, now: &Map<String, Value>, goal: Goal, locks: &[String
     };
 
     // Graphics memory comes first: running out of it causes most stutter and many crashes.
-    want("cardBudget", Value::Null, true, "Automatic lets the game use all the memory Windows allows. A low limit causes constant texture dropping.");
+    want("cardBudget", Value::Null, true, "Lets the game use all your graphics memory");
     match tier {
         6 => {
-            want("console", json!("series-s"), true, "Series S textures are the only ones that fit in 6 GB.");
-            want("texture_detail", json!("2 levels down"), true, "Frees the most graphics memory, which is what a 6 GB card runs out of first.");
-            want("streamBudget", json!(1600), true, "Leaves room for frame generation and DLSS on a 6 GB card.");
-            want("keptMipsMb", json!(0), true, "Old textures are dropped at once instead of filling memory.");
-            want("upscaler_mode", pick("performance", "performance", "balanced"), true, "Fewer pixels to draw means more FPS and less memory.");
+            want("console", json!("series-s"), true, "Fits in 6 GB");
+            want("texture_detail", json!("2 levels down"), true, "Frees the most graphics memory");
+            want("streamBudget", json!(1600), true, "Leaves room for frame generation");
+            want("keptMipsMb", json!(0), true, "Frees graphics memory");
+            want("upscaler_mode", pick("performance", "performance", "balanced"), true, "More FPS, less memory");
             if rtx > 0 {
-                want("dlssPreset", json!("E"), true, "The light DLSS model saves about 250 to 400 MB and 10 to 15% of the graphics card's time.");
+                want("dlssPreset", json!("E"), true, "Saves about 250 to 400 MB");
             }
-            want("draw_scale", pick("60%", "70%", "70%"), true, "Less far-away detail for the processor and the card to handle.");
+            want("draw_scale", pick("60%", "70%", "70%"), true, "Helps your processor");
         }
         8 => {
-            want("console", json!("series-s"), true, "Series S textures fit in 8 GB with room to spare.");
-            want("texture_detail", pick("1 level down", "1 level down", ""), true, "A good match for 8 GB cards.");
-            want("streamBudget", json!(2400), true, "A safe amount of texture memory for 8 GB cards.");
-            want("keptMipsMb", json!(16), true, "Keeps a few textures ready without filling memory.");
-            want("upscaler_mode", pick("balanced", "balanced", "quality"), true, "A good balance of sharpness and speed for your card.");
-            want("draw_scale", pick("70%", "90%", ""), true, "Matches how much your processor and card can draw.");
+            want("console", json!("series-s"), true, "Fits in 8 GB");
+            want("texture_detail", pick("1 level down", "1 level down", ""), true, "Fits in 8 GB");
+            want("streamBudget", json!(2400), true, "Safe for 8 GB cards");
+            want("keptMipsMb", json!(16), true, "Safe for 8 GB cards");
+            want("upscaler_mode", pick("balanced", "balanced", "quality"), true, "Sharp and still fast");
+            want("draw_scale", pick("70%", "90%", ""), true, "Fits your PC");
         }
         _ => {
-            want("console", pick("series-s", "series-x", "series-x"), true, "Your card has the memory for this profile.");
-            want("texture_detail", Value::Null, true, "Your card has room for full textures.");
+            want("console", pick("series-s", "series-x", "series-x"), true, "Your card has room for it");
+            want("texture_detail", Value::Null, true, "Your card has room for it");
             let stream = if goal != Goal::Quality { Value::Null } else if gpu.vram_mb > 15000 { json!(4096) } else { json!(3200) };
-            want("streamBudget", stream, true, "Lets textures use the free memory on your card.");
-            want("upscaler_mode", json!("quality"), true, "Sharper picture. Your card can handle it.");
-            want("draw_scale", pick("", "", "125%"), true, "How far away things stay detailed.");
+            want("streamBudget", stream, true, "Uses your card's free memory");
+            want("upscaler_mode", json!("quality"), true, "Sharper, and your card can handle it");
+            want("draw_scale", pick("", "", "125%"), true, "More detail far away");
         }
     }
     if tier > 6 && rtx > 0 {
-        want("dlssPreset", json!("default"), true, "The runner picks the best DLSS model for your card.");
+        want("dlssPreset", json!("default"), true, "The runner picks the best one");
     }
 
     // Smooth motion.
     let sixty = tier > 6 && goal == Goal::Balanced || tier > 8 && goal == Goal::Quality;
-    want("frame_rate", json!(if sixty { "60" } else { "30" }), true, "A limit your PC can always hold feels smoother than a number that jumps around.");
-    want("upscaler_sharpening", json!("0.2"), true, "A little sharpness back after upscaling, at almost no cost.");
+    want("frame_rate", json!(if sixty { "60" } else { "30" }), true, "A steady number feels smoother");
+    want("upscaler_sharpening", json!("0.2"), true, "Crisper, almost free");
     match gpu.vendor {
         Vendor::Nvidia if rtx > 0 => {
-            want("upscaler", json!("dlss"), true, "DLSS gives the best picture on RTX cards.");
-            want("frame_generation", json!("2x"), true, "Doubles the frames you see.");
-            want("frame_generator", json!("dlss"), true, "The best looking frame generation on RTX cards.");
-            want("reflex", json!("on"), true, "Takes away most of the delay that frame generation adds.");
+            want("upscaler", json!("dlss"), true, "Best picture on RTX cards");
+            want("frame_generation", json!("2x"), true, "Doubles the frames you see");
+            want("frame_generator", json!("dlss"), true, "Best on RTX cards");
+            want("reflex", json!("on"), true, "Removes most of the added delay");
             if rtx >= 40 {
-                want("useMfgUnlocker", json!(false), true, "RTX 40 and 50 cards do 2x by themselves. Without the extra hook there is less to crash.");
-                want("dlssInt8", json!("off"), true, "INT8 is made for RTX 20 and 30 cards only.");
+                want("useMfgUnlocker", json!(false), true, "Your card does not need it");
+                want("dlssInt8", json!("off"), true, "Only for RTX 20 and 30 cards");
             }
         }
         Vendor::Amd => {
-            want("upscaler", json!("fsr"), true, "FSR is made for Radeon cards.");
-            want("frame_generator", json!("fsr"), true, "The frame generation that works on Radeon cards.");
-            want("frame_generation", json!("2x"), false, "Doubles the frames you see. Radeon support is still new, so try the game without it first.");
+            want("upscaler", json!("fsr"), true, "Made for Radeon cards");
+            want("frame_generator", json!("fsr"), true, "Works on Radeon cards");
+            want("frame_generation", json!("2x"), false, "Still new on Radeon, so it is optional");
         }
         _ => {}
     }
-    want("subrenderWorkers", json!(0), true, "Automatic picks 6, 7 or 8 threads for your processor. A fixed number can make driving stutter.");
+    want("subrenderWorkers", json!(0), true, "A fixed number can make driving stutter");
     if goal == Goal::Stable && hw.threads <= 12 {
-        want("crowd_density", json!("65%"), true, "Fewer people on the street frees up your processor.");
-        want("traffic_density", json!("65%"), true, "Fewer cars on the road frees up your processor.");
+        want("crowd_density", json!("65%"), true, "Helps your processor");
+        want("traffic_density", json!("65%"), true, "Helps your processor");
     }
     if goal != Goal::Quality {
-        want("motion_blur", json!("off"), true, "A clearer picture when you turn, and slightly more FPS.");
+        want("motion_blur", json!("off"), true, "Clearer when you turn");
     }
     if tier == 6 && now.get("frame_warp") == Some(&json!("on")) {
-        want("frame_warp", json!("off"), false, "It makes aiming quicker but takes graphics memory your 6 GB card is short of. Your choice.");
+        want("frame_warp", json!("off"), false, "Uses memory your 6 GB card is short of");
     }
 
     // Screen shape.
@@ -176,49 +176,43 @@ pub fn plan(hw: &Hardware, now: &Map<String, Value>, goal: Goal, locks: &[String
         Some(crate::hardware::aspect(w.parse().ok()?, h.parse().ok()?))
     };
     if let Some(a) = now.get("resolution").and_then(shape).filter(|a| *a != hw.aspect && !hw.aspect.is_empty()) {
-        want("resolution", json!("default"), true, &format!("This resolution is {a} but your screen is {}. That adds black bars or stretching.", hw.aspect));
+        want("resolution", json!("default"), true, &format!("Your screen is {}, not {a}", hw.aspect));
     }
     if ["16:9", "16:10", "3:2", "4:3"].contains(&hw.aspect.as_str()) {
-        want("ultrawide", json!(false), true, &format!("Your screen is {}, not ultrawide.", hw.aspect));
+        want("ultrawide", json!(false), true, &format!("Your screen is {}", hw.aspect));
     }
 
     // Env-tuned runners. These are the values the public VIctory launch scripts ship with.
     for (id, why) in [
-        ("VICTORY_UPLOAD_AHEAD", "Sends textures early, so there are fewer hiccups."),
-        ("VICTORY_THIN", "Uses more of your processor for drawing."),
-        ("VICTORY_LEVELS_ON_DEMAND", "Loads texture detail only when it is needed."),
+        ("VICTORY_UPLOAD_AHEAD", "Fewer hiccups"),
+        ("VICTORY_THIN", "Uses more of your processor"),
+        ("VICTORY_LEVELS_ON_DEMAND", "Loads detail only when needed"),
     ] {
         want(id, json!("1"), true, why);
     }
-    want("XCL_DEVICE_TYPE", json!(if tier == 12 && goal != Goal::Stable { "anaconda" } else { "lockhart" }), true, "The console profile that fits your graphics memory.");
+    want("XCL_DEVICE_TYPE", json!(if tier == 12 && goal != Goal::Stable { "anaconda" } else { "lockhart" }), true, "Fits your graphics memory");
 
     if let Some(n) = now.get("cardBudget").and_then(Value::as_u64).filter(|n| *n > 0 && *n < limit) {
-        p.warnings.push(format!(
-            "Your graphics memory limit is set to {n} MB, but Windows allows {limit} MB. The game only gets about {} MB and keeps dropping textures. Set it to Automatic.",
-            settings::card_target(n)
-        ));
+        p.warnings.push(format!("Your graphics memory limit is too low: {n} of {limit} MB"));
     }
     for id in ["streamBudget", "keptMipsMb"] {
         if now.get(id).and_then(Value::as_u64).is_some_and(|n| limit > 0 && n > limit) {
-            p.warnings.push(format!("{} is larger than your graphics memory. It looks like a system RAM number.", settings::get(id).map_or(id, |s| s.label)));
+            p.warnings.push(format!("{} is larger than your graphics memory", settings::get(id).map_or(id, |s| s.label)));
         }
     }
     if gpu.vram_mb < 5000 {
-        p.warnings.push("Your graphics card has less than 6 GB. These settings help, but expect stutter.".into());
+        p.warnings.push("Your card has less than 6 GB, so expect some stutter".into());
     }
     if gpu.vendor == Vendor::Amd {
-        p.warnings.push("Radeon support in these runners is still experimental. Some crashes are not caused by your settings.".into());
+        p.warnings.push("Radeon support is still experimental".into());
     }
-    if let Some(t) = seen.filter(|t| t.tight()) {
-        p.warnings.push(format!(
-            "Last time you played, the game used up to {} MB of {} MB graphics memory and was over its target {:.0}% of the time.",
-            t.peak_used_mb, t.median_budget_mb, t.over_share() * 100.0
-        ));
+    if seen.is_some_and(Telemetry::tight) {
+        p.warnings.push("Graphics memory ran full last time you played".into());
     }
     if now.contains_key("console") {
-        p.warnings.push("Do not click the launcher's own Quality Presets afterwards. They overwrite these settings.".into());
+        p.warnings.push("The launcher's Quality Presets overwrite these settings".into());
     }
-    p.headline = format!("{} with {:.0} GB, {} threads, {} MB usable", gpu.name, gpu.vram_mb as f64 / 1000.0, hw.threads, limit);
+    p.headline = format!("Best settings for your {}", gpu.name);
     p
 }
 
@@ -258,7 +252,7 @@ pub mod tests {
         ] {
             assert_eq!(after(&p, id), Some(v), "{id}");
         }
-        assert!(p.warnings[0].contains("3956"));
+        assert!(p.warnings[0].contains("of 5152 MB"));
     }
 
     #[test]
