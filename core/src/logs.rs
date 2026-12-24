@@ -65,7 +65,7 @@ pub fn log_files(dir: &Path) -> Vec<PathBuf> {
             Some((if rest.is_empty() { 0 } else { rest.strip_prefix('.')?.parse().ok()? }, e.path()))
         })
         .collect();
-    v.sort_by(|a, b| b.0.cmp(&a.0));
+    v.sort_by_key(|x| std::cmp::Reverse(x.0));
     v.into_iter().map(|x| x.1).collect()
 }
 

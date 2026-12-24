@@ -247,7 +247,8 @@ pub fn identify(exe: &Path) -> Option<&'static Spec> {
 
 /// Setting and variable names that appear inside the program. A name that is missing is not supported.
 fn names_in(exe: &Path) -> Vec<&'static str> {
-    static SEEN: OnceLock<Mutex<HashMap<(PathBuf, u64), Vec<&'static str>>>> = OnceLock::new();
+    type Names = HashMap<(PathBuf, u64), Vec<&'static str>>;
+    static SEEN: OnceLock<Mutex<Names>> = OnceLock::new();
     let len = fs::metadata(exe).map_or(0, |m| m.len());
     let mut seen = SEEN.get_or_init(Mutex::default).lock().unwrap_or_else(|e| e.into_inner());
     seen.entry((exe.into(), len))
@@ -461,8 +462,13 @@ fn known_program(name: &str) -> bool {
     SPECS.iter().any(|s| s.exes.contains(&name) || s.launchers.contains(&name))
 }
 
-pub fn runner_processes() -> Vec<Proc> {
-    hardware::processes(&known_program)
+pub fn runner_processes(env: &Env) -> Vec<Proc> {
+    let mut all = hardware::processes(&known_program);
+    if env.is_sandbox() {
+        // Never touch a game that is really running.
+        all.retain(|p| p.path.as_ref().is_some_and(|p| env.home.parent().is_some_and(|root| p.starts_with(root))));
+    }
+    all
 }
 
 /// Looks at launcher configs, running programs, and two folder levels of the usual places.
@@ -499,6 +505,9 @@ pub fn look_around(env: &Env, roots: &[PathBuf], procs: &[Proc]) -> Found {
 }
 
 pub fn usual_places(env: &Env) -> Vec<PathBuf> {
+    if env.is_sandbox() {
+        return vec![env.profile.with_file_name("Games")];
+    }
     let mut v = vec![env.local.clone(), env.local.join("Programs"), env.profile.join("Desktop"), env.profile.join("Downloads"), env.profile.join("Documents")];
     for d in hardware::drives() {
         v.extend([format!("{}\\", d.letter).into(), format!("{}\\Games", d.letter).into()]);
@@ -544,13 +553,7 @@ pub mod tests {
 
     /// An `Env` that lives in a temp folder and a scratch registry key of its own.
     pub fn env(root: &Path) -> Env {
-        let e = Env {
-            appdata: root.join("Roaming"),
-            local: root.join("Local"),
-            profile: root.join("me"),
-            home: root.join("home"),
-            env_key: format!(r"Software\LeonidaCompanionTest\{}", root.file_name().unwrap().to_string_lossy()),
-        };
+        let e = Env::sandbox(root);
         for d in [&e.appdata, &e.local, &e.profile] {
             fs::create_dir_all(d).unwrap();
         }

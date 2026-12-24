@@ -248,7 +248,7 @@ pub fn env_set(env: &Env, name: &str, value: Option<&str>) -> Res<()> {
             _ => {}
         },
     }
-    if env.env_key != "Environment" {
+    if env.is_sandbox() {
         return Ok(());
     }
     // Tells Explorer, so programs started from now on see the change.

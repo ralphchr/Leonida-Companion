@@ -31,16 +31,35 @@ pub struct Env {
 }
 
 impl Env {
+    /// The real PC, or a throwaway copy of it when `LEONIDA_SANDBOX` names a folder.
     pub fn system() -> Res<Env> {
+        if let Some(root) = std::env::var_os("LEONIDA_SANDBOX").map(PathBuf::from) {
+            return Ok(Env::sandbox(&root));
+        }
         let dir = |n: &str| std::env::var_os(n).map(PathBuf::from).ok_or(format!("Windows did not say where {n} is."));
         let local = dir("LOCALAPPDATA")?;
         Ok(Env {
             appdata: dir("APPDATA")?,
             profile: dir("USERPROFILE")?,
             home: local.join("LeonidaCompanion"),
-            env_key: std::env::var("LEONIDA_ENV_KEY").unwrap_or("Environment".into()),
+            env_key: "Environment".into(),
             local,
         })
+    }
+
+    /// Keeps every file and registry change inside `root` and one scratch key.
+    pub fn sandbox(root: &std::path::Path) -> Env {
+        Env {
+            appdata: root.join("Roaming"),
+            local: root.join("Local"),
+            profile: root.join("me"),
+            home: root.join("home"),
+            env_key: format!(r"Software\LeonidaCompanionTest\{}", root.file_name().unwrap_or_default().to_string_lossy()),
+        }
+    }
+
+    pub fn is_sandbox(&self) -> bool {
+        self.env_key != "Environment"
     }
 }
 

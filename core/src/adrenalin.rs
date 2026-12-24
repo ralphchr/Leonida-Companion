@@ -67,7 +67,8 @@ pub fn changes(env: &Env, exe: &Path, icon: Option<&Path>, minutes: u64) -> Res<
 
 /// Closes Adrenalin, edits its list, and starts it again. It rewrites the file on exit, so order matters.
 pub fn sync(env: &Env, exe: &Path, icon: Option<&Path>, minutes: u64) -> Res<()> {
-    let running = || hardware::processes(&|n| n == "radeonsoftware.exe");
+    // A sandbox run must not close the player's real Adrenalin.
+    let running = || if env.is_sandbox() { vec![] } else { hardware::processes(&|n| n == "radeonsoftware.exe") };
     let app = running().into_iter().find_map(|p| p.path);
     if !running().is_empty() {
         let _ = hardware::hidden("taskkill").args(["/IM", "RadeonSoftware.exe"]).output();

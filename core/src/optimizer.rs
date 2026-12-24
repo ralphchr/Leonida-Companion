@@ -63,6 +63,15 @@ pub struct Plan {
     pub headline: String,
 }
 
+/// Frame Warp does nothing without NVIDIA's file, and the runner only says so in its own menu.
+pub fn frame_warp_problem(exe: Option<&Path>, now: &Map<String, Value>) -> Option<String> {
+    const DLL: &str = "nvngx_latewarp.dll";
+    let dir = exe?.parent()?;
+    let found = dir.join("dlss").join(DLL).is_file() || dir.join(DLL).is_file() || Path::new(r"C:\ProgramData\NVIDIA\NGX\models\latewarp").is_dir();
+    (now.get("frame_warp") == Some(&json!("on")) && !found)
+        .then(|| format!("Reflex 2 Frame Warp is on, but {DLL} is missing, so it does nothing. Use Get Runtimes in the launcher, or turn Frame Warp off."))
+}
+
 pub fn plan(hw: &Hardware, now: &Map<String, Value>, goal: Goal, locks: &[String], seen: Option<&Telemetry>) -> Plan {
     let mut p = Plan::default();
     let Some(gpu) = &hw.gpu else {
@@ -281,6 +290,19 @@ pub mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn frame_warp_needs_its_file() {
+        let d = tempfile::tempdir().unwrap();
+        let exe = d.path().join("vodka.exe");
+        let on = all(&[("frame_warp", json!("on"))]);
+        // A PC with NVIDIA's own copy never sees the warning.
+        let system = Path::new(r"C:\ProgramData\NVIDIA\NGX\models\latewarp").is_dir();
+        assert_eq!(frame_warp_problem(Some(&exe), &on).is_some(), !system);
+        std::fs::create_dir(d.path().join("dlss")).unwrap();
+        std::fs::write(d.path().join("dlss/nvngx_latewarp.dll"), "x").unwrap();
+        assert_eq!(frame_warp_problem(Some(&exe), &on), None);
     }
 
     #[test]

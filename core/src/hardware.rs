@@ -301,6 +301,9 @@ pub fn hidden(program: &str) -> Command {
 
 /// Hands the page file back to Windows. Shows the Windows permission prompt.
 pub fn manage_pagefile(env: &Env) -> Res<()> {
+    if env.is_sandbox() {
+        return Err("Not available in the sandbox.".into());
+    }
     let before = read().pagefile_text;
     crate::backup::create(env, "Page file", &[crate::backup::Save::Note(format!("Page file before: {before}"))])?;
     let inner = "Get-CimInstance Win32_ComputerSystem | Set-CimInstance -Property @{AutomaticManagedPagefile=$true}";
