@@ -153,11 +153,11 @@ export function Scan() {
             <motion.span className="absolute inset-0 rounded-full border-8 border-transparent border-t-magenta border-r-violet" animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1.4, ease: "linear" }} />
           )}
           <span className="font-display text-xl font-semibold tabular-nums">{folders ? folders.toLocaleString() : finished ? "Done" : "Starting"}</span>
-          {folders > 0 && <span className="text-xs text-muted">folders checked</span>}
+          {folders > 0 && <span className="text-xs text-muted">{folders === 1 ? "folder" : "folders"} checked</span>}
         </div>
         <div role="status">
           <h1 className="text-xl">{!finished ? "Sit back and relax" : lost ? "No runner found" : "All set"}</h1>
-          <p className="text-[13px] text-muted">{!finished ? "Looking through your drives" : lost ? "You can add yours by hand in the menu at the top." : "Everything is loaded."}</p>
+          <p className="text-[13px] text-muted">{!finished ? "Looking through your drives" : lost ? "Open the app to add yours by hand." : "Everything is loaded."}</p>
         </div>
       </div>
       <section className="glass p-5">
@@ -170,7 +170,7 @@ export function Scan() {
                 <span className="min-w-0 flex-1">
                   <b className="block font-semibold">{name}</b>
                   <span className="block truncate text-[13px] text-muted" title={r.text}>
-                    {r.text || (r.state === "busy" ? "Looking" : "Waiting")}
+                    {r.text || (r.state === "busy" ? "Looking" : finished ? "Skipped" : "Waiting")}
                   </span>
                 </span>
                 {r.state === "done" && (
