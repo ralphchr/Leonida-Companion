@@ -3,6 +3,5 @@ dist/
 target/
 release/
 src-tauri/gen/
-.claude/
 *.log
 !core/tests/fixtures/**

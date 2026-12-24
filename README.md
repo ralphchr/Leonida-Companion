@@ -8,7 +8,7 @@ One `.exe`, no installer, no administrator rights, no internet connection.
 
 ## Download
 
-1. Open the [latest release](https://github.com/ralphchr/leonida-companion/releases/latest) and download `Leonida Companion.exe`.
+1. Open the [latest release](https://github.com/ralphchr/leonida-companion/releases/latest) and download `Leonida-Companion.exe`.
 2. Put it anywhere and double-click it.
 
 Windows may say "Windows protected your PC" because the file is not signed. Choose **More info**, then **Run anyway**, or [build it yourself](#build-it-yourself). You need Windows 10 or 11 (64-bit) with the WebView2 runtime. Windows 11 already has it. On Windows 10 you can get it from [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/).
