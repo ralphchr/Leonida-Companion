@@ -1,0 +1,68 @@
+
+###### DEBUG INFO ######
+
+========= SYSTEM INFO =========
+Game Running Time: 1h:11m:40s
+Game Timestamp: [T:231780211]
+Game State: Game Running [T:227492907]
+Frame: 104812
+Paused: No
+Streaming Requests: 0
+TileHeap: used (2286Mb) - total (3977Mb)
+
+========= MEMORYINFO =========
+Game Virtual: 979640928/1218445296
+Resource Virtual: 0/0
+Game Physical: 966881392/4026531840
+Resource Physical: 0/0
+Unused: 0/203423728
+Pool: 267235632/270532592
+OS: 0/0
+Game External: 0/0
+OS External: 0/0
+
+========= MISC INFO =========
+SharedId: 00000000000000000000000000000000
+Game Environment: prod
+Game Locale: US
+Game SKU: ROW
+TitleID: 7952987a
+Conole Type: Lockhart
+Sandbox: RETAIL
+Version: 930.048.020-vb_sub_story
+Camera Position: <0.0, 0.0, 0.0>
+Camera Front: <0.0, 0.0, 0.0>
+Game Time: (20:10)
+System Language: English
+GFX Queue: 944fa9d9
+
+========= MISSION =========
+Current Mission Name: 0x3b9248ee [F:99421]
+Current Mission Stage: 0x3b9248ee [F:99421]
+Last Mission Name: 0x3b9248ee
+Current SRL Name:  [T:231552740]
+Current SRL State:  [T:231552740]
+
+========= ANIMSCENE =========
+Current AnimScene: 0x0 [T:0]
+
+========= SCRIPT =========
+Current script program: 0xa6b43607 [T:231779318]
+Currently running script threads: 7
+   - (290) 0x5b5eeffe [T:230474017]
+   - (383) 0x2f44071a [T:231216920]
+   - (414) 0xd07a0139 [T:231582399]
+   - (416) 0x9866af61 [T:231588164]
+   - (413) 0x530a87aa [T:231580204]
+   - (420) 0x71bd9cf7 [T:231689224]
+   - (419) 0xa6b43607 [T:231679102]
+=== SCRIPT TRACE ===
+PID 419:
+   [0xa6b43607] 0xf648ca
+   [0x0206057f] 0xf46f5e
+   [0xbab1b2fb] 0xf7d6a7
+   [0xbab1b2fb] 0xf5884c
+   [0xbab1b2fb] 0xf5e68f
+   [0xbab1b2fb] 0xf22bab
+   [0xbab1b2fb] 0xf3ef27
+   [0xa6b43607] 0xf6a2f

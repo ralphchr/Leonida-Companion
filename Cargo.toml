@@ -1,0 +1,14 @@
+[workspace]
+members = ["core"]
+resolver = "2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# No debug info: much faster test builds.
+[profile.dev]
+debug = 0
