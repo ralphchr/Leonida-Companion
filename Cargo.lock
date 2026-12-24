@@ -1526,7 +1526,7 @@ dependencies = [
 
 [[package]]
 name = "leonida-companion"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "leonida-core",
  "serde",
@@ -1538,7 +1538,7 @@ dependencies = [
 
 [[package]]
 name = "leonida-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "memchr",
  "serde",

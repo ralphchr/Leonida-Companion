@@ -9,8 +9,11 @@ use serde_json::{json, Map, Value};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::Mutex,
-    time::Duration,
+    sync::{
+        atomic::{AtomicUsize, Ordering::Relaxed},
+        Mutex,
+    },
+    time::{Duration, Instant},
 };
 use tauri::{Emitter, Manager, State};
 
@@ -22,6 +25,8 @@ struct Prefs {
     selected: Option<String>,
     locks: Vec<String>,
     advanced: bool,
+    /// What the last scan turned up. Empty until the player presses Scan.
+    found: Option<runners::Found>,
 }
 
 struct App {
@@ -46,9 +51,12 @@ impl App {
     }
 
     fn detect(&self) {
-        let custom = lock(&self.prefs).custom.clone();
-        let found = runners::detect_all(&self.env, &custom, &runners::usual_places(&self.env), &runners::runner_processes(&self.env));
-        *lock(&self.runners) = found;
+        let (custom, found) = {
+            let p = lock(&self.prefs);
+            (p.custom.clone(), p.found.clone().unwrap_or_default())
+        };
+        let all = runners::detect_all(&self.env, &custom, &found, &runners::runner_processes(&self.env));
+        *lock(&self.runners) = all;
     }
 
     /// The chosen runner, or the most recently played one.
@@ -112,6 +120,42 @@ fn set_prefs(app: S, locks: Vec<String>, advanced: bool) -> Res<()> {
 #[tauri::command]
 fn catalog() -> &'static [settings::Setting] {
     settings::ALL
+}
+
+/// Searches every drive, remembers what it finds, and brings in playtime kept by other tools.
+#[tauri::command]
+async fn search(h: tauri::AppHandle) -> Res<Value> {
+    work(h, |app, h| {
+        let _one = lock(&app.busy);
+        let (folders, last) = (AtomicUsize::new(0), Mutex::new(Instant::now()));
+        let found = runners::search(&runners::search_roots(&app.env), &|n, dir| {
+            folders.fetch_max(n, Relaxed);
+            // Ten updates a second look live and cost nothing.
+            if let Ok(mut t) = last.try_lock() {
+                if t.elapsed() > Duration::from_millis(100) {
+                    *t = Instant::now();
+                    let _ = h.emit("searching", json!({ "folders": n, "dir": dir }));
+                }
+            }
+        });
+        let folders = folders.into_inner();
+        let _ = h.emit("searching", json!({ "folders": folders, "dir": "" }));
+        let histories = found.histories.clone();
+        lock(&app.prefs).found = Some(found);
+        app.save_prefs()?;
+        app.detect();
+        let mut added = 0;
+        if let Some(r) = app.current() {
+            // The logs go first, because they know the loading times.
+            playtime::record(&app.env, adapter(r.spec).parse_playtime(&r).unwrap_or_default())?;
+            for f in histories.iter().filter(|f| !f.starts_with(&app.env.home)) {
+                // Another program may use the same file name for something else.
+                added += playtime::import(&app.env, f, &r.key).unwrap_or(0);
+            }
+        }
+        Ok(json!({ "folders": folders, "added": added }))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -200,6 +244,20 @@ async fn plan(h: tauri::AppHandle, goal: optimizer::Goal) -> Res<Settings> {
         let mut plan = a.get_optimizer_rules(&hardware::read(), &values, goal, &locks, seen.as_ref());
         plan.warnings.extend(optimizer::frame_warp_problem(r.exe.as_deref(), &values));
         Ok(Settings { values, plan })
+    })
+    .await
+}
+
+/// The values in the real files, and what the game's log says about them.
+#[tauri::command]
+async fn read_settings(h: tauri::AppHandle) -> Res<Value> {
+    work(h, |app, _| {
+        let r = app.runner()?;
+        let a = adapter(r.spec);
+        let values = a.read_config(&app.env, &r)?;
+        let saved = r.settings.as_deref().map_or(0.0, runners::changed);
+        let proof = settings::proof(&values, &a.parse_logs(&r).unwrap_or_default(), saved);
+        Ok(json!({ "values": values, "proof": proof }))
     })
     .await
 }
@@ -435,7 +493,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(App { env, prefs: Mutex::new(prefs), runners: Mutex::default(), busy: Mutex::default() })
         .invoke_handler(tauri::generate_handler![
-            get_prefs, set_prefs, catalog, overview, select_runner, add_runner, remove_runner, close_runner, plan, apply, diagnose, set_env,
+            get_prefs, set_prefs, catalog, overview, select_runner, add_runner, remove_runner, close_runner, search, plan, read_settings, apply, diagnose, set_env,
             fix_pagefile, folders, relocate, caches, clean, bindings, set_binding, backups, restore, playtime_summary, import_history, sync_adrenalin
         ])
         .setup(|app| {

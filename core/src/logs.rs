@@ -48,9 +48,12 @@ pub struct Session {
     pub menu_seconds: f64,
     pub status: String,
     pub crash: Option<String>,
+    /// The options the game says it loaded from `settings.ini` when it started.
+    #[serde(skip)]
+    pub settings: Option<Vec<(String, String)>>,
     pub perf: Perf,
     #[serde(skip)]
-    last_report: f64,
+    pub(crate) last_report: f64,
 }
 
 /// `launcher.log` and its older copies, oldest first, because a session can run across a rotation.
@@ -87,8 +90,21 @@ fn has(line: &[u8], s: &str) -> bool {
     memmem::find(line, s.as_bytes()).is_some()
 }
 
+/// `[stdout] settings  <file>: 2 of 142 options set: frame_rate=30, texture_detail=2 levels down; ...`
+fn loaded(line: &[u8]) -> Option<Vec<(String, String)>> {
+    let text = std::str::from_utf8(line.strip_prefix(b"[stdout] settings ")?).ok()?.trim();
+    if text.contains("every option at default") {
+        return Some(vec![]);
+    }
+    let set = text.split_once(" options set: ")?.1.split(';').next()?;
+    Some(set.split(", ").filter_map(|p| p.split_once('=')).map(|(k, v)| (k.into(), v.into())).collect())
+}
+
 impl Session {
     fn line(&mut self, l: &[u8]) {
+        if let Some(s) = loaded(l) {
+            self.settings = Some(s);
+        }
         // Every engine line looks like `[stderr] 2026-12-22T02:02:05.332763Z  INFO ...`.
         let Some(t) = memchr::memchr(b' ', &l[..l.len().min(12)]).and_then(|p| parse_iso(&l[p + 1..])) else { return };
         if self.start == 0.0 {
@@ -231,6 +247,14 @@ mod tests {
         assert_eq!((p.reports, p.fps, p.hitches, p.thin_wait_ms), (3, 27.0, 1, 25.1));
         assert_eq!((p.card_mb, p.budget_mb, p.target_mb, p.level4, p.over_budget), (5235.0, 5152.0, 4607.0, 2, 1));
         assert_eq!((p.no_room, p.pipelines, p.min_commit_mb), (51934.0, 18965.0, Some(1329.0)));
+    }
+
+    #[test]
+    fn reads_what_the_game_loaded() {
+        let l = b"[stdout] settings       D:\\VODKA\\data\\7952987A\\settings.ini: 2 of 142 options set: frame_rate=30, texture_detail=2 levels down; fixed by the environment: x\r\n";
+        assert_eq!(loaded(l).unwrap(), [("frame_rate".into(), "30".into()), ("texture_detail".into(), "2 levels down".into())]);
+        assert_eq!(loaded(b"[stdout] settings       a.ini: every option at default (the title's own values)\n"), Some(vec![]));
+        assert_eq!(loaded(b"[stdout] settings       the title's first settings apply: ours put in: frame_rate 30\n"), None);
     }
 
     #[test]

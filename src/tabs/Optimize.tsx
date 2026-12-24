@@ -1,8 +1,8 @@
 import { ArrowRight, Lock, LockOpen, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, type Change, type Goal, type Json, type Setting } from "../api";
+import { api, choiceName, type Change, type Goal } from "../api";
 import { useLoad, useStore } from "../state";
-import { Button, Checkbox, Expand, Glass, Impact, Loading, PageTitle, Segmented, Tip } from "../ui";
+import { Button, Checkbox, Glass, Loading, PageTitle, Segmented, Tip } from "../ui";
 
 const GOALS: [Goal, string][] = [
   ["stable", "Stable 30 (60 with 2x)"],
@@ -17,20 +17,15 @@ const LOCKS: [string, string[]][] = [
   ["Keep my frame generation", ["frame_generation", "frame_generator"]],
 ];
 
-const same = (a: Json | undefined, b: Json) => JSON.stringify(a) === JSON.stringify(b);
-
 export function Optimize() {
   const { over, prefs, setPrefs, settings, run } = useStore();
   const [goal, setGoal] = useState<Goal>("stable");
   const { data, error } = useLoad(() => api.plan(goal), goal + prefs.locks.join());
   const [skip, setSkip] = useState<Set<string>>(new Set());
-  const [draft, setDraft] = useState<Record<string, Json>>({});
-  const [all, setAll] = useState(false);
 
   // Start from the suggested ticks whenever a new plan arrives.
   useEffect(() => {
     setSkip(new Set(data?.plan.changes.filter((c) => !c.selected).map((c) => c.id)));
-    setDraft({});
   }, [data]);
 
   if (!over?.current) return <PageTitle title="Optimize" text="No runner was found yet. Add yours with the menu at the top." />;
@@ -38,7 +33,6 @@ export function Optimize() {
   if (!data) return <Loading text="Working out the best settings" />;
 
   const info = (id: string) => settings.find((s) => s.id === id);
-  const name = (s: Setting | undefined, v: Json) => s?.choices.find((c) => same(v, c.value))?.label ?? (v === null ? "Default" : String(v));
   const setLock = (ids: string[], on: boolean) => setPrefs({ ...prefs, locks: [...prefs.locks.filter((l) => !ids.includes(l)), ...(on ? ids : [])] });
   const { changes, warnings, headline } = data.plan;
   const picked = changes.filter((c) => !skip.has(c.id) && !c.locked);
@@ -128,9 +122,9 @@ export function Optimize() {
                   <p className="text-[13px] text-muted">{c.why}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2.5 text-right">
-                  <span className="text-muted">{name(s, c.before)}</span>
+                  <span className="text-muted">{choiceName(s, c.before)}</span>
                   <ArrowRight size={15} className="text-muted" />
-                  <b className="font-semibold text-peach">{name(s, c.after)}</b>
+                  <b className="font-semibold text-peach">{choiceName(s, c.after)}</b>
                 </div>
                 {prefs.advanced && (
                   <button
@@ -147,76 +141,6 @@ export function Optimize() {
             );
           })}
         </ul>
-      </Glass>
-
-      <Glass
-        className="mt-3"
-        title="All settings"
-        aside={
-          <Button small onClick={() => setAll(!all)}>
-            {all ? "Hide" : "Show"}
-          </Button>
-        }
-      >
-        <p className="text-muted">Change single settings yourself. The dots show what turning a setting up costs and gives.</p>
-        <Expand open={all}>
-          <div className="mt-4 grid gap-x-8 lg:grid-cols-2">
-            {known.map((s) => {
-              const now = data.values[s.id] ?? null;
-              const v = s.id in draft ? (draft[s.id] ?? null) : now;
-              const listed = s.choices.some((c) => same(v, c.value));
-              return (
-                <div key={s.id} className="flex items-center gap-3 border-b border-white/6 py-2.5">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <label htmlFor={s.id}>{s.label}</label> <Tip text={s.help} />
-                    </div>
-                    {prefs.advanced ? <span className="mono block text-muted">{s.id}</span> : <Impact fps={s.fps} vram={s.vram} looks={s.looks} />}
-                  </div>
-                  <select
-                    id={s.id}
-                    className={`field w-44 ${s.id in draft ? "!border-peach/70" : ""}`}
-                    value={JSON.stringify(v)}
-                    onChange={(e) => {
-                      const next = { ...draft, [s.id]: JSON.parse(e.target.value) as Json };
-                      if (same(now, next[s.id] ?? null)) delete next[s.id];
-                      setDraft(next);
-                    }}
-                  >
-                    {!listed && <option value={JSON.stringify(v)}>{String(v)} (now)</option>}
-                    {s.choices.map((c) => (
-                      <option key={c.label} value={JSON.stringify(c.value)}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              );
-            })}
-          </div>
-          {prefs.advanced && "streamBudget" in data.values && (
-            <label className="mt-4 flex items-center gap-3">
-              Texture streaming memory, exact MB
-              <input
-                type="number"
-                className="field w-32"
-                min={512}
-                max={over.budgetMb || 4096}
-                placeholder={String(data.values.streamBudget ?? "auto")}
-                onChange={(e) => {
-                  const { streamBudget: _, ...rest } = draft;
-                  setDraft(e.target.value ? { ...rest, streamBudget: Number(e.target.value) } : rest);
-                }}
-              />
-              <span className="text-[13px] text-muted">Graphics memory, not system RAM. Runners have no limit for system RAM.</span>
-            </label>
-          )}
-          <div className="mt-4 flex justify-end">
-            <Button main disabled={!Object.keys(draft).length} onClick={() => save("Settings by hand", Object.entries(draft))}>
-              Save {Object.keys(draft).length || ""} {Object.keys(draft).length === 1 ? "change" : "changes"}
-            </Button>
-          </div>
-        </Expand>
       </Glass>
 
       {over.current.family === "env" && over.current.exe && <LaunchLine />}

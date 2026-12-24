@@ -82,9 +82,15 @@ pub fn bottleneck(s: Option<&Session>, now: &Map<String, Value>) -> Bottleneck {
         kind: "unknown", headline: "Play for a few minutes first".into(), advice: "The meter needs a session with some time in the open world.".into(),
         cpu: 0.0, gpu: 0.0, shaders: 0.0, memory: 0.0, fps: 0.0, cap: 0.0, frame_ms: 0.0, draws: 0.0, hitches: 0, fix: None,
     };
-    let Some(p) = s.map(|s| &s.perf).filter(|p| p.reports > 0) else { return b };
+    let Some(s) = s.filter(|s| s.perf.reports > 0) else { return b };
+    let p = &s.perf;
     (b.fps, b.frame_ms, b.draws, b.hitches) = (p.fps, p.frame_ms, p.draws, p.hitches);
-    b.cap = now.get("frame_rate").and_then(Value::as_str).and_then(|v| v.parse().ok()).unwrap_or(0.0);
+    // The limit may have been changed since, so the one that session loaded comes first.
+    let limit = match &s.settings {
+        Some(all) => all.iter().find(|(k, _)| k == "frame_rate").map(|(_, v)| v.as_str()),
+        None => now.get("frame_rate").and_then(Value::as_str),
+    };
+    b.cap = limit.and_then(|v| v.parse().ok()).unwrap_or(0.0);
     let all = p.prep_ms + p.thin_wait_ms + p.gpu_wait_ms + p.pso_wait_ms + p.residency_ms;
     if all > 0.0 {
         (b.cpu, b.gpu, b.shaders, b.memory) = ((p.prep_ms + p.thin_wait_ms) / all, p.gpu_wait_ms / all, p.pso_wait_ms / all, p.residency_ms / all);
@@ -370,6 +376,10 @@ mod tests {
         let Some(Fix::Settings { changes, .. }) = b.fix else { panic!() };
         assert_eq!(changes[0], ("draw_scale".to_string(), json!("60%")));
         assert_eq!(bottleneck(s.last(), &cfg(json!({"frame_rate": "25"}))).kind, "none");
+        // The limit was changed after playing: judge the session by the one it ran with.
+        let played = Session { settings: Some(vec![("frame_rate".into(), "60".into())]), ..s.last().unwrap().clone() };
+        let b = bottleneck(Some(&played), &cfg(json!({"frame_rate": "25"})));
+        assert_eq!((b.kind, b.cap), ("cpu", 60.0));
         assert_eq!(bottleneck(None, &Map::new()).kind, "unknown");
     }
 }

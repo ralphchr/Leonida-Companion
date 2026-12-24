@@ -16,7 +16,10 @@ use std::{
     collections::HashMap,
     fs,
     path::{Path, PathBuf},
-    sync::{Mutex, OnceLock},
+    sync::{
+        atomic::{AtomicUsize, Ordering::Relaxed},
+        Mutex, OnceLock,
+    },
 };
 
 pub const TITLE: &str = "7952987A";
@@ -161,7 +164,7 @@ pub trait RunnerAdapter: Sync {
         Err(format!("{} has no settings we can change safely.", r.name))
     }
 
-    /// Checks, backs up and writes only the given settings.
+    /// Checks, backs up and writes only the given settings, then reads the files again to be sure they arrived.
     fn write_config_minimal(&self, env: &Env, r: &Runner, label: &str, want: &[(String, Value)], budget: u64) -> Res<Option<backup::Manifest>> {
         let now = self.read_config(env, r)?;
         let mut todo = vec![];
@@ -171,7 +174,12 @@ pub trait RunnerAdapter: Sync {
                 todo.push((id.clone(), v.clone()));
             }
         }
-        backup::apply(env, label, &self.edits(env, r, &todo)?)
+        let done = backup::apply(env, label, &self.edits(env, r, &todo)?)?;
+        let after = self.read_config(env, r)?;
+        match todo.iter().find(|(id, v)| after.get(id) != Some(v)) {
+            Some((id, _)) => Err(format!("{} was written, but the file does not show it. Another program may be changing it.", settings::get(id).map_or(id.as_str(), |s| s.label))),
+            None => Ok(done),
+        }
     }
 
     fn parse_logs(&self, r: &Runner) -> Res<Vec<Session>> {
@@ -270,12 +278,17 @@ fn text(p: &Path) -> String {
 }
 
 /// Older forks keep settings without a `[picture]` header.
-fn section(ini: &str) -> &'static str {
+fn section(ini: &str, place: Place) -> &'static str {
     let bare = edit::ini_lines(ini).iter().any(|l| l.0.is_empty() && settings::get(&l.1).is_some());
-    if bare { "" } else { "picture" }
+    match place {
+        _ if bare => "",
+        Place::Untested => "untested",
+        _ => "picture",
+    }
 }
 
-fn changed(p: &Path) -> f64 {
+/// When a file was last written, in seconds since 1970.
+pub fn changed(p: &Path) -> f64 {
     let t = fs::metadata(p).and_then(|m| m.modified()).ok();
     t.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0.0, |d| d.as_secs_f64())
 }
@@ -295,7 +308,7 @@ impl RunnerAdapter for Larp {
             }
         }
         for e in found.exes.iter().filter(|e| mine(e)) {
-            if !out.iter().any(|r| r.exe.as_deref().is_some_and(|x| x.to_string_lossy().eq_ignore_ascii_case(&e.to_string_lossy()))) {
+            if !out.iter().any(|r| r.exe.as_deref().is_some_and(|x| same_file(x, e))) {
                 out.push(self.get_paths(env, Some(e), None));
             }
         }
@@ -354,8 +367,8 @@ impl RunnerAdapter for Larp {
                         out.insert(s.id.into(), v.clone());
                     }
                 }
-                Place::Picture => {
-                    let v = edit::ini_get(&ini, section(&ini), s.id);
+                Place::Picture | Place::Untested => {
+                    let v = edit::ini_get(&ini, section(&ini, s.place), s.id);
                     if v.is_some() || names.contains(&s.id) {
                         out.insert(s.id.into(), v.map_or(Value::Null, Value::from));
                     }
@@ -373,7 +386,7 @@ impl RunnerAdapter for Larp {
                 let s = settings::get(id).filter(|_| known.contains_key(id)).ok_or(format!("{} does not support {id}.", r.name))?;
                 match (s.place, &r.config, &r.settings) {
                     (Place::Launch, Some(file), _) => Ok(Change::Json { file: file.clone(), path: vec!["launch".into(), id.clone()], value: v.clone() }),
-                    (Place::Picture, _, Some(file)) => Ok(Change::Ini { file: file.clone(), section: section(&text(file)).into(), key: id.clone(), value: v.as_str().map(Into::into) }),
+                    (Place::Picture | Place::Untested, _, Some(file)) => Ok(Change::Ini { file: file.clone(), section: section(&text(file), s.place).into(), key: id.clone(), value: v.as_str().map(Into::into) }),
                     _ => Err(format!("{} has no file for {}.", r.name, s.label)),
                 }
             })
@@ -450,12 +463,22 @@ impl RunnerAdapter for ProcessOnly {
     }
 }
 
-/// What a quick look around the PC turned up.
-#[derive(Debug, Default)]
+/// Everything a search of the PC turned up. Saved, so the next start does not need another search.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct Found {
     pub exes: Vec<PathBuf>,
     /// `(launcher-config.json, the runner it starts)`
     pub launcher_configs: Vec<(PathBuf, PathBuf)>,
+    /// Folders that hold the game itself.
+    pub games: Vec<PathBuf>,
+    /// Playtime files kept by other tools.
+    pub histories: Vec<PathBuf>,
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    let plain = |p: &Path| p.to_string_lossy().replace('/', "\\").to_lowercase();
+    plain(a) == plain(b)
 }
 
 fn known_program(name: &str) -> bool {
@@ -471,53 +494,87 @@ pub fn runner_processes(env: &Env) -> Vec<Proc> {
     all
 }
 
-/// Looks at launcher configs, running programs, and two folder levels of the usual places.
-pub fn look_around(env: &Env, roots: &[PathBuf], procs: &[Proc]) -> Found {
-    let mut f = Found::default();
-    for d in fs::read_dir(&env.appdata).into_iter().flatten().flatten() {
-        let cfg = d.path().join("launcher-config.json");
-        if let Some(exe) = json(Some(&cfg)).and_then(|c| c["paths"]["larpExe"].as_str().map(PathBuf::from)) {
-            f.launcher_configs.push((cfg, exe));
+fn launcher_config(file: PathBuf) -> Option<(PathBuf, PathBuf)> {
+    let exe = json(Some(&file))?["paths"]["larpExe"].as_str().map(PathBuf::from)?;
+    Some((file, exe))
+}
+
+/// Reads every folder on the given drives. `tick` gets the number of folders read so far and the newest one.
+pub fn search(roots: &[PathBuf], tick: &(dyn Fn(usize, &Path) + Sync)) -> Found {
+    let skip = ["$recycle.bin", "system volume information", "winsxs", "windowsapps", "node_modules", ".git"];
+    let (found, read) = (Mutex::new(Found::default()), AtomicUsize::new(0));
+    let mut level = roots.to_vec();
+    while !level.is_empty() {
+        let (next, at) = (Mutex::new(vec![]), AtomicUsize::new(0));
+        let work = || {
+            let mut below = vec![];
+            while let Some(dir) = level.get(at.fetch_add(1, Relaxed)) {
+                tick(read.fetch_add(1, Relaxed) + 1, dir);
+                for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+                    let Ok(t) = e.file_type() else { continue };
+                    let name = e.file_name().to_string_lossy().to_lowercase();
+                    // Links are neither a folder nor a file here, so the search cannot run in circles.
+                    if t.is_dir() {
+                        if !skip.contains(&name.as_str()) && !(name == "windows" && dir.parent().is_none()) {
+                            below.push(e.path());
+                        }
+                    } else if t.is_file() {
+                        let f = || found.lock().unwrap_or_else(|e| e.into_inner());
+                        match name.as_str() {
+                            GAME_EXE => f().games.push(dir.clone()),
+                            "playtime-history.json" => f().histories.push(e.path()),
+                            "launcher-config.json" => f().launcher_configs.extend(launcher_config(e.path())),
+                            _ if name.ends_with(".exe") => {
+                                // Other programs share these names, so a tunable runner must know its own settings.
+                                let real = |s: &Spec| s.family == Family::Process || !names_in(&e.path()).is_empty();
+                                if identify(&e.path()).is_some_and(real) {
+                                    f().exes.push(e.path());
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            next.lock().unwrap_or_else(|e| e.into_inner()).append(&mut below);
+        };
+        // Four readers keep the disk free enough for a game that is running.
+        std::thread::scope(|t| (0..4).for_each(|_| drop(t.spawn(work))));
+        level = next.into_inner().unwrap_or_else(|e| e.into_inner());
+    }
+    found.into_inner().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Every fixed drive.
+pub fn search_roots(env: &Env) -> Vec<PathBuf> {
+    if env.is_sandbox() {
+        return vec![env.profile.with_file_name("Games")];
+    }
+    hardware::drives().into_iter().map(|d| format!("{}\\", d.letter).into()).collect()
+}
+
+/// Adds what can be seen without a search: launcher configs in the usual place and running programs.
+fn refresh(env: &Env, old: &Found, procs: &[Proc]) -> Found {
+    let mut f = Found { exes: vec![], launcher_configs: vec![], ..old.clone() };
+    let usual = fs::read_dir(&env.appdata).into_iter().flatten().flatten().filter_map(|d| launcher_config(d.path().join("launcher-config.json")));
+    // A launcher writes its logs beside its config. A config without logs is a backup copy that nothing reads.
+    let elsewhere = old.launcher_configs.iter().filter(|c| c.0.with_file_name("logs").is_dir()).filter_map(|c| launcher_config(c.0.clone()));
+    for c in usual.chain(elsewhere) {
+        if !f.launcher_configs.iter().any(|o| same_file(&o.1, &c.1)) {
+            f.launcher_configs.push(c);
         }
     }
-    let mut take = |p: PathBuf| {
-        if !f.exes.iter().any(|e| e.to_string_lossy().eq_ignore_ascii_case(&p.to_string_lossy())) {
-            f.exes.push(p);
+    for p in procs.iter().filter_map(|p| p.path.as_ref()).filter(|p| identify(p).is_some()).chain(&old.exes) {
+        if p.is_file() && !f.exes.iter().any(|e| same_file(e, p)) {
+            f.exes.push(p.clone());
         }
-    };
-    procs.iter().filter_map(|p| p.path.clone()).filter(|p| identify(p).is_some()).for_each(&mut take);
-    let skip = ["windows", "$recycle.bin", "system volume information", "temp", "packages", "microsoft", "node_modules", "winsxs"];
-    let mut level: Vec<PathBuf> = roots.to_vec();
-    for depth in 0..=2 {
-        let mut next = vec![];
-        for e in level.iter().flat_map(|d| fs::read_dir(d).into_iter().flatten().flatten()) {
-            let Ok(t) = e.file_type() else { continue };
-            let name = e.file_name().to_string_lossy().to_lowercase();
-            if t.is_dir() && depth < 2 && !skip.contains(&name.as_str()) {
-                next.push(e.path());
-            } else if t.is_file() && name.ends_with(".exe") && identify(&e.path()).is_some() {
-                take(e.path());
-            }
-        }
-        level = next;
     }
     f
 }
 
-pub fn usual_places(env: &Env) -> Vec<PathBuf> {
-    if env.is_sandbox() {
-        return vec![env.profile.with_file_name("Games")];
-    }
-    let mut v = vec![env.local.clone(), env.local.join("Programs"), env.profile.join("Desktop"), env.profile.join("Downloads"), env.profile.join("Documents")];
-    for d in hardware::drives() {
-        v.extend([format!("{}\\", d.letter).into(), format!("{}\\Games", d.letter).into()]);
-    }
-    v
-}
-
 /// Every runner on this PC, most recently played first.
-pub fn detect_all(env: &Env, custom: &[Custom], roots: &[PathBuf], procs: &[Proc]) -> Vec<Runner> {
-    let found = look_around(env, roots, procs);
+pub fn detect_all(env: &Env, custom: &[Custom], found: &Found, procs: &[Proc]) -> Vec<Runner> {
+    let found = refresh(env, found, procs);
     let mut all: Vec<Runner> = SPECS.iter().flat_map(|s| adapter(s.id).detect(env, &found)).collect();
     for c in custom {
         // A known runner in an unusual place still gets its full support.
@@ -538,7 +595,7 @@ pub fn detect_all(env: &Env, custom: &[Custom], roots: &[PathBuf], procs: &[Proc
             all[i].key = format!("{}@{}", all[i].spec, all[i].exe.as_deref().unwrap_or(Path::new("")).display()).to_lowercase();
         }
     }
-    let game = all.iter().find_map(|r| r.game.clone());
+    let game = all.iter().find_map(|r| r.game.clone()).or_else(|| found.games.iter().find(|g| g.is_dir()).cloned());
     for r in &mut all {
         r.game = r.game.take().or(game.clone());
     }
@@ -570,7 +627,7 @@ pub mod tests {
         let title = dir.join("data").join(TITLE);
         fs::create_dir_all(title.join("saves")).unwrap();
         fs::create_dir_all(dir.join("cache")).unwrap();
-        let names: Vec<_> = settings::ALL.iter().filter(|s| s.place == Place::Picture).map(|s| s.id).collect();
+        let names: Vec<_> = settings::ALL.iter().filter(|s| matches!(s.place, Place::Picture | Place::Untested)).map(|s| s.id).collect();
         fs::write(dir.join("vodka.exe"), names.join("|")).unwrap();
         fs::write(title.join("settings.ini"), "[picture]\nupscaler = dlss\nframe_rate = 60\n\n[untested]\n").unwrap();
         let home = e.appdata.join("app.skuza.vodka");
@@ -581,7 +638,7 @@ pub mod tests {
             "launch": {"console": "series-x", "resolution": "default", "streamBudget": 4096, "cardBudget": 4500, "keptMipsMb": null, "dlssPreset": "K", "dlssInt8": "on", "subrenderWorkers": 8, "ultrawide": false, "rainFix": true, "weatherFix": false, "useMfgUnlocker": true}
         });
         fs::write(home.join("launcher-config.json"), serde_json::to_string_pretty(&cfg).unwrap()).unwrap();
-        detect_all(e, &[], &[], &[]).remove(0)
+        detect_all(e, &[], &Found::default(), &[]).remove(0)
     }
 
     #[test]
@@ -624,6 +681,46 @@ pub mod tests {
     }
 
     #[test]
+    fn quality_levels_go_into_their_own_section() {
+        let d = tempfile::tempdir().unwrap();
+        let e = env(d.path());
+        let r = vodka(&e, d.path());
+        let a = adapter(r.spec);
+        let set = |v: Value| a.write_config_minimal(&e, &r, "t", &[("water_quality".into(), v)], 0).unwrap();
+        set(json!("low"));
+        assert_eq!(text(r.settings.as_ref().unwrap()), "[picture]\nupscaler = dlss\nframe_rate = 60\n\n[untested]\nwater_quality = low\n");
+        set(Value::Null);
+        assert_eq!(text(r.settings.as_ref().unwrap()), "[picture]\nupscaler = dlss\nframe_rate = 60\n\n[untested]\n");
+    }
+
+    #[test]
+    fn a_search_finds_everything_in_odd_places() {
+        let d = tempfile::tempdir().unwrap();
+        let e = env(d.path());
+        let real = vodka(&e, d.path());
+        let deep = d.path().join("Games/a/b/c/d/e");
+        for (p, s) in [("larp/larp.exe", "frame_rate"), ("xcl/xcl.exe", "a chess game"), ("gta/game_scarlett_master.exe", ""), ("old/playtime-history.json", "{}")] {
+            fs::create_dir_all(deep.join(p).parent().unwrap()).unwrap();
+            fs::write(deep.join(p), s).unwrap();
+        }
+        // A backup copy of the launcher's settings must never become the file we edit.
+        fs::copy(real.config.as_ref().unwrap(), deep.join("launcher-config.json")).unwrap();
+        let count = AtomicUsize::new(0);
+        let f = search(&search_roots(&e), &|n, _| {
+            count.fetch_max(n, Relaxed);
+        });
+        assert_eq!((f.exes.len(), f.games.len(), f.histories.len(), f.launcher_configs.len()), (2, 1, 1, 1));
+        assert!(count.into_inner() > 12);
+        let all = detect_all(&e, &[], &f, &[]);
+        assert_eq!(all.iter().map(|r| r.spec).collect::<Vec<_>>(), ["vodka", "larp"]);
+        assert_eq!(all[0].config, real.config);
+        fs::remove_file(real.config.as_ref().unwrap()).unwrap();
+        assert!(detect_all(&e, &[], &f, &[]).iter().all(|r| r.config.is_none()));
+        fs::remove_file(deep.join("larp/larp.exe")).unwrap();
+        assert_eq!(detect_all(&e, &[], &f, &[]).len(), 1, "a deleted runner is forgotten");
+    }
+
+    #[test]
     fn rollback_script_works_without_the_app() {
         let d = tempfile::tempdir().unwrap();
         let e = env(d.path());
@@ -650,7 +747,7 @@ pub mod tests {
         let exe = d.path().join("Games/VIctory/victory.exe");
         fs::create_dir_all(exe.parent().unwrap()).unwrap();
         fs::write(&exe, "VICTORY_THIN VICTORY_UPLOAD_AHEAD").unwrap();
-        let r = detect_all(&e, &[], &[d.path().join("Games")], &[]).remove(0);
+        let r = detect_all(&e, &[], &search(&search_roots(&e), &|_, _| {}), &[]).remove(0);
         let a = adapter(r.spec);
         assert_eq!(a.read_config(&e, &r).unwrap().len(), 2);
         a.write_config_minimal(&e, &r, "t", &[("VICTORY_THIN".into(), json!("1"))], 0).unwrap();

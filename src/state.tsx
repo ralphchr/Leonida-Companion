@@ -2,11 +2,14 @@ import { listen } from "@tauri-apps/api/event";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, type Overview, type Prefs, type Setting } from "./api";
 
-export type Tab = "home" | "optimize" | "doctor" | "storage" | "controls" | "playtime";
+export type Tab = "home" | "settings" | "optimize" | "doctor" | "storage" | "controls" | "playtime";
 type Toast = { id: number; text: string; bad?: boolean };
 type Blocked = { text: string; retry: () => void };
 
 type Store = {
+  /** False until a scan has filled the app, null while that is still being read. */
+  scanned: boolean | null;
+  setScanned: (v: boolean) => void;
   tab: Tab;
   go: (t: Tab) => void;
   over: Overview | null;
@@ -37,6 +40,7 @@ let nextToast = 1;
 
 export function Provider({ children }: { children: ReactNode }) {
   const [tab, go] = useState<Tab>("home");
+  const [scanned, setScanned] = useState<boolean | null>(null);
   const [over, setOver] = useState<Overview | null>(null);
   const [prefs, savePrefs] = useState<Prefs>({ locks: [], advanced: false });
   const [settings, setSettings] = useState<Setting[]>([]);
@@ -87,17 +91,22 @@ export function Provider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    void api.prefs().then(savePrefs);
     void api.catalog().then(setSettings);
+    void api.prefs().then((p) => {
+      savePrefs(p);
+      setScanned(!!p.found);
+    });
+    const stop = listen<{ done: number; total: number }>("progress", (e) => setProgress(e.payload.done / Math.max(e.payload.total, 1)));
+    return () => void stop.then((f) => f());
+  }, []);
+
+  useEffect(() => {
+    if (!scanned) return;
     void refresh();
     // Only checks while the window is in use, so it stays out of the game's way.
     const timer = setInterval(() => document.hasFocus() && void refresh(), 8000);
-    const stop = listen<{ done: number; total: number }>("progress", (e) => setProgress(e.payload.done / Math.max(e.payload.total, 1)));
-    return () => {
-      clearInterval(timer);
-      void stop.then((f) => f());
-    };
-  }, [refresh]);
+    return () => clearInterval(timer);
+  }, [refresh, scanned]);
 
   const setPrefs = useCallback(
     (p: Prefs) => {
@@ -108,8 +117,8 @@ export function Provider({ children }: { children: ReactNode }) {
   );
 
   const store = useMemo<Store>(
-    () => ({ tab, go, over, refresh, prefs, setPrefs, settings, say, toasts, run, busy, progress, blocked, unblock: () => setBlocked(null), version }),
-    [tab, over, refresh, prefs, setPrefs, settings, say, toasts, run, busy, progress, blocked, version],
+    () => ({ scanned, setScanned, tab, go, over, refresh, prefs, setPrefs, settings, say, toasts, run, busy, progress, blocked, unblock: () => setBlocked(null), version }),
+    [scanned, tab, over, refresh, prefs, setPrefs, settings, say, toasts, run, busy, progress, blocked, version],
   );
   return <Ctx value={store}>{children}</Ctx>;
 }
