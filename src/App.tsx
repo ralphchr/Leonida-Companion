@@ -1,22 +1,25 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AnimatePresence, motion } from "framer-motion";
-import { Clock, Gamepad2, HardDrive, History, House, Minus, SlidersHorizontal, Square, Stethoscope, X } from "lucide-react";
+import { Clock, Gamepad2, HardDrive, History, House, Minus, SlidersHorizontal, Sparkles, Square, Stethoscope, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api } from "./api";
 import { Backups } from "./Backups";
 import { RunnerSwitcher } from "./RunnerSwitcher";
+import { Scan } from "./Scan";
 import { useStore, type Tab } from "./state";
 import { Controls } from "./tabs/Controls";
 import { Doctor } from "./tabs/Doctor";
 import { Home } from "./tabs/Home";
 import { Optimize } from "./tabs/Optimize";
 import { Playtime } from "./tabs/Playtime";
+import { Settings } from "./tabs/Settings";
 import { Storage } from "./tabs/Storage";
 import { Bar, Button, Modal, spring, Toggle } from "./ui";
 
 const TABS: [Tab, string, typeof House, () => ReactNode][] = [
   ["home", "Home", House, Home],
-  ["optimize", "Optimize", SlidersHorizontal, Optimize],
+  ["settings", "Settings", SlidersHorizontal, Settings],
+  ["optimize", "Optimize", Sparkles, Optimize],
   ["doctor", "Crash & lag", Stethoscope, Doctor],
   ["storage", "Storage", HardDrive, Storage],
   ["controls", "Controls", Gamepad2, Controls],
@@ -31,6 +34,8 @@ export default function App() {
     <div className="flex h-full flex-col gap-3 p-3">
       <div className="dusk" aria-hidden />
       <TopBar openBackups={() => setDrawer(true)} />
+      {s.scanned === false && <Scan />}
+      {s.scanned && (
       <div className="flex min-h-0 flex-1 gap-3">
         <nav aria-label="Main" className="glass flex w-52 shrink-0 flex-col gap-1 p-3">
           {TABS.map(([id, name, Icon]) => (
@@ -59,6 +64,7 @@ export default function App() {
           </AnimatePresence>
         </main>
       </div>
+      )}
       <Backups open={drawer} onClose={() => setDrawer(false)} />
       <CloseFirst />
       <Working />
@@ -69,6 +75,7 @@ export default function App() {
 
 function TopBar({ openBackups }: { openBackups: () => void }) {
   const win = getCurrentWindow();
+  const { scanned } = useStore();
   const control = "grid size-9 place-items-center rounded-full text-muted hover:bg-white/10 hover:text-text";
   return (
     <header data-tauri-drag-region className="glass relative z-20 flex h-14 shrink-0 items-center gap-3 pr-2 pl-4">
@@ -86,11 +93,13 @@ function TopBar({ openBackups }: { openBackups: () => void }) {
       </svg>
       <strong className="pointer-events-none font-display text-[15px]">Leonida Companion</strong>
       <div className="mx-auto">
-        <RunnerSwitcher />
+        {scanned && <RunnerSwitcher />}
       </div>
-      <Button small onClick={openBackups}>
-        <History size={15} /> Backups
-      </Button>
+      {scanned && (
+        <Button small onClick={openBackups}>
+          <History size={15} /> Backups
+        </Button>
+      )}
       <div className="flex">
         <button type="button" aria-label="Minimize" className={control} onClick={() => void win.minimize()}>
           <Minus size={16} />
@@ -136,7 +145,7 @@ function Working() {
   return (
     <AnimatePresence>
       {busy && (
-        <motion.div role="status" initial={{ y: 40, opacity: 0, x: "-50%" }} animate={{ y: 0, opacity: 1, x: "-50%" }} exit={{ y: 40, opacity: 0, x: "-50%" }} transition={spring} className="glass solid fixed bottom-6 left-1/2 z-40 w-80 p-4">
+        <motion.div role="status" initial={{ y: 40, opacity: 0, x: "-50%" }} animate={{ y: 0, opacity: 1, x: "-50%", transition: { ...spring, delay: 0.3 } }} exit={{ y: 40, opacity: 0, x: "-50%" }} transition={spring} className="glass solid fixed bottom-6 left-1/2 z-40 w-80 p-4">
           <div className="mb-2 flex justify-between font-semibold">
             {busy}
             {progress !== null && <span className="text-muted tabular-nums">{Math.round(progress * 100)}%</span>}

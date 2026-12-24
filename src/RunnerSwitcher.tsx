@@ -7,7 +7,7 @@ import { useStore } from "./state";
 import { Button, Modal, spring } from "./ui";
 
 export function RunnerSwitcher() {
-  const { over, run, refresh } = useStore();
+  const { over, run, setScanned } = useStore();
   const [menu, setMenu] = useState(false);
   const [adding, setAdding] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -64,8 +64,8 @@ export function RunnerSwitcher() {
             <button type="button" role="menuitem" className={item} onClick={() => (setMenu(false), setAdding(true))}>
               <Plus size={16} /> Add my own runner
             </button>
-            <button type="button" role="menuitem" className={item} onClick={() => (setMenu(false), void refresh(true))}>
-              <FolderSearch size={16} /> Search this PC again
+            <button type="button" role="menuitem" className={item} onClick={() => (setMenu(false), setScanned(false))}>
+              <FolderSearch size={16} /> Scan this PC again
             </button>
           </motion.div>
         )}

@@ -33,7 +33,13 @@ export function Home() {
     ["Memory", `${mbToGb(h.ramMb)} GB. Page file: ${h.pagefileText}`],
     ["Screen", `${h.width} x ${h.height} at ${h.refresh} Hz (${h.aspect})`],
     ["Game", over.gameExe ?? "game_scarlett_master.exe was not found"],
-  ];
+    ["Runner", current?.exe],
+    ["Launcher file", current?.config],
+    ["Settings file", current?.settings],
+    ["Shaders", current?.cache],
+    ["Saves", current?.title],
+    ["Logs", current?.logs],
+  ].filter((f): f is [string, string] => !!f[1]);
 
   return (
     <>
@@ -65,7 +71,7 @@ export function Home() {
           </button>
         ))}
       </div>
-      <Glass title="Your PC" className="mt-3">
+      <Glass title="What the scan found" className="mt-3">
         <dl className="grid grid-cols-[100px_1fr] gap-x-4 gap-y-2">
           {facts.map(([k, v]) => (
             <div key={k} className="contents">

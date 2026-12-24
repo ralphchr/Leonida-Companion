@@ -82,8 +82,18 @@ pub fn gpu_family(name: &str) -> String {
     }
 }
 
-/// The card with the most memory of its own, which is the one the game should run on.
+/// Read once: asking again wakes a sleeping laptop card, which takes most of a second.
 fn gpu() -> Option<Gpu> {
+    static CARD: std::sync::Mutex<Option<Gpu>> = std::sync::Mutex::new(None);
+    let mut card = CARD.lock().unwrap_or_else(|e| e.into_inner());
+    if card.is_none() {
+        *card = find_gpu();
+    }
+    card.clone()
+}
+
+/// The card with the most memory of its own, which is the one the game should run on.
+fn find_gpu() -> Option<Gpu> {
     unsafe {
         let f: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
         let mut best: Option<(IDXGIAdapter1, DXGI_ADAPTER_DESC1)> = None;

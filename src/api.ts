@@ -11,10 +11,12 @@ export type Runner = {
   family: "larp" | "env" | "process";
   exe: string | null;
   config: string | null;
+  settings: string | null;
   bindings: string | null;
   cache: string | null;
   data: string | null;
   logs: string | null;
+  title: string | null;
   game: string | null;
 };
 export type Drive = { letter: string; totalGb: number; freeGb: number };
@@ -51,9 +53,12 @@ export type Setting = {
   fps: number;
   vram: number;
   looks: number;
-  place: "launch" | "picture" | "env";
+  place: "launch" | "picture" | "untested" | "env";
+  group: string;
   choices: { value: Json; label: string }[];
 };
+/** `proof` is what the game wrote in its own log the last time it started. */
+export type Current = { values: Record<string, Json>; proof: { time: number; seen: Record<string, "loaded" | "waiting" | "ignored"> } | null };
 export type Suggestion = { id: string; before: Json; after: Json; why: string; selected: boolean; locked: boolean };
 export type Plan = { values: Record<string, Json>; plan: { changes: Suggestion[]; warnings: string[]; headline: string } };
 export type Goal = "stable" | "balanced" | "quality";
@@ -115,12 +120,15 @@ export type Playtime = {
   adrenalin: { available: boolean; listed: boolean; minutes: number };
   fromLogs: boolean;
 };
-export type Prefs = { locks: string[]; advanced: boolean };
+/** `found` is empty until the first scan. */
+export type Prefs = { locks: string[]; advanced: boolean; found?: object | null };
 
 export const api = {
   prefs: () => invoke<Prefs>("get_prefs"),
   setPrefs: (p: Prefs) => invoke<void>("set_prefs", { locks: p.locks, advanced: p.advanced }),
   catalog: () => invoke<Setting[]>("catalog"),
+  search: () => invoke<{ folders: number; added: number }>("search"),
+  settings: () => invoke<Current>("read_settings"),
   overview: (refresh: boolean) => invoke<Overview>("overview", { refresh }),
   selectRunner: (key: string) => invoke<void>("select_runner", { key }),
   addRunner: (custom: { name: string; exe: string; config: string | null; logs: string | null }) => invoke<void>("add_runner", { custom }),
@@ -144,7 +152,9 @@ export const api = {
   syncAdrenalin: () => invoke<void>("sync_adrenalin"),
 };
 
-export const gb = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`);
+export const same = (a: Json | undefined, b: Json) => JSON.stringify(a) === JSON.stringify(b);
+export const choiceName = (s: Setting | undefined, v: Json) => s?.choices.find((c) => same(v, c.value))?.label ?? (v === null ? "Default" : String(v));
+export const gb = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : bytes > 0 && bytes < 1e6 ? "under 1 MB" : `${Math.round(bytes / 1e6)} MB`);
 export const mbToGb = (mb: number) => (mb / 1024).toFixed(1);
 export const duration = (s: number) => {
   const m = Math.round(s / 60);
