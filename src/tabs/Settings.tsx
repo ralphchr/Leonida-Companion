@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, choiceName, same, when, type Json, type Setting } from "../api";
 import { Icon } from "../icons";
 import { useLoad, useStore } from "../state";
-import { Impact, Loading, PageTitle, Range, Toggle } from "../ui";
+import { Impact, Loading, PageTitle, Panel, Range, Tip, Toggle } from "../ui";
 
 type Save = (v: Json) => Promise<boolean>;
 
@@ -11,11 +11,6 @@ const SEEN = {
   waiting: ["clock", "text-warn", "Next time you play"],
   ignored: ["error", "text-bad", "The game ignored this"],
 } as const;
-
-const cost = (s: Setting) => {
-  const word = ["none", "low", "medium", "high"];
-  return `FPS cost: ${word[s.fps]}\nGraphics memory: ${word[s.vram]}\nEffect on looks: ${word[s.looks]}`;
-};
 
 /** Every control here writes to the real file at once. */
 export function Settings() {
@@ -56,69 +51,56 @@ export function Settings() {
   return (
     <>
       <PageTitle title="Settings" text={proof}>
-        <label className="field flex w-56 items-center gap-2">
+        <label className="field flex w-60 items-center gap-2">
           <Icon name="search" size={14} className="text-muted" />
           <input type="search" aria-label="Find a setting" placeholder="Search" className="min-w-0 flex-1 bg-transparent outline-none" value={find} onChange={(e) => setFind(e.target.value)} />
         </label>
       </PageTitle>
 
-      <div className="grid grid-cols-[176px_minmax(0,1fr)] items-start gap-6">
-        <div role="group" aria-label="Kinds of settings" className="sticky top-0 grid gap-0.5">
-          {groups.map((g) => {
-            const on = !words && g === open;
+      <div role="group" aria-label="Kinds of settings" className="mb-3 flex flex-wrap gap-2">
+        {groups.map((g) => {
+          const on = !words && g === open;
+          return (
+            <button key={g} type="button" aria-pressed={on} onClick={() => (setGroup(g), setFind(""))} className={`btn btn-soft !min-h-8 !px-3 text-[13px] ${on ? "!border-accent" : "text-muted hover:text-text"}`}>
+              {g}
+            </button>
+          );
+        })}
+      </div>
+
+      <Panel title={words ? `Results for "${find.trim()}"` : open}>
+        {!shown.length && <p className="text-muted">Nothing found</p>}
+        {shown.some((s) => s.place === "untested") && !words && <p className="mb-2 text-muted">Not all of these are tested. Change one at a time</p>}
+        <div className="grid gap-x-10 lg:grid-cols-2">
+          {shown.map((s) => {
+            const mark = data.proof?.seen[s.id];
+            const [icon, color, text] = SEEN[mark ?? "loaded"];
             return (
-              <button
-                key={g}
-                type="button"
-                aria-pressed={on}
-                onClick={() => (setGroup(g), setFind(""))}
-                className={`-ml-3 min-h-8 rounded-lg px-3 text-left transition-colors ${on ? "bg-raised font-medium text-text" : "text-muted hover:bg-card hover:text-text"}`}
-              >
-                {g}
-              </button>
+              <div key={s.id} className="flex min-h-16 items-center gap-4 border-t border-line py-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 font-semibold">
+                    {s.label} <Tip text={s.help} />
+                    {mark && (
+                      <span title={text} className={color}>
+                        <Icon name={icon} size={12} label={text} />
+                      </span>
+                    )}
+                  </div>
+                  {mark && mark !== "loaded" ? (
+                    <span className={`text-xs ${color}`}>{text}</span>
+                  ) : prefs.advanced ? (
+                    <span className="mono block text-muted">{s.id}</span>
+                  ) : (
+                    s.fps + s.vram + s.looks > 0 && <Impact fps={s.fps} vram={s.vram} looks={s.looks} />
+                  )}
+                </div>
+                <Control s={s} value={now(s)} save={save(s)} exact={prefs.advanced && s.id === "streamBudget"} />
+              </div>
             );
           })}
         </div>
-
-        <section className="panel px-5 pt-4 pb-2">
-          <h2 className="mb-1 text-base">{words ? `Results for "${find.trim()}"` : open}</h2>
-          {!shown.length && <p className="pb-3 text-muted">Nothing found</p>}
-          {shown.some((s) => s.place === "untested") && !words && (
-            <p className="mb-2 max-w-[62ch] text-muted">Not all of these are tested. Change one at a time</p>
-          )}
-          <div className="divide-y divide-line">
-            {shown.map((s) => {
-              const mark = data.proof?.seen[s.id];
-              const [icon, color, text] = SEEN[mark ?? "loaded"];
-              return (
-                <div key={s.id} className="flex items-center gap-6 py-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 font-medium">
-                      {s.label}
-                      {mark && (
-                        <span title={text} className={`flex items-center gap-1 text-xs font-normal ${color}`}>
-                          <Icon name={icon} size={12} label={text} /> {mark !== "loaded" && text}
-                        </span>
-                      )}
-                      {prefs.advanced && <span className="mono font-normal text-faint">{s.id}</span>}
-                    </div>
-                    <p className="text-[13px] text-muted" title={cost(s)}>
-                      {s.help}
-                    </p>
-                    {prefs.advanced && s.fps + s.vram + s.looks > 0 && (
-                      <div className="mt-1">
-                        <Impact fps={s.fps} vram={s.vram} looks={s.looks} />
-                      </div>
-                    )}
-                  </div>
-                  <Control s={s} value={now(s)} save={save(s)} exact={prefs.advanced && s.id === "streamBudget"} />
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      </div>
-      <p className="mt-4 text-xs break-all text-faint select-text">{files.join(" and ")}</p>
+      </Panel>
+      <p className="mt-3 text-xs break-all text-faint select-text">{files.join(" and ")}</p>
     </>
   );
 }
@@ -155,7 +137,7 @@ function Steps({ s, at, save }: { s: Setting; at: number; save: Save }) {
   return (
     <span className="grid w-44 shrink-0">
       <span className="text-right tabular-nums">{s.choices[i]?.label}</span>
-      <Range steps={s.choices.length - 1} aria-label={s.label} aria-valuetext={s.choices[i]?.label} min={0} max={s.choices.length - 1} value={i} onChange={(e) => setI(Number(e.target.value))} onPointerUp={done} onKeyUp={done} />
+      <Range aria-label={s.label} aria-valuetext={s.choices[i]?.label} min={0} max={s.choices.length - 1} value={i} onChange={(e) => setI(Number(e.target.value))} onPointerUp={done} onKeyUp={done} />
     </span>
   );
 }

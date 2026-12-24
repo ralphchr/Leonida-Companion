@@ -31,7 +31,7 @@ export function Doctor() {
       <PageTitle title="Crash and lag" text={data.hasLogs ? undefined : "No logs from this runner, so only your PC was checked"}>
         <Button onClick={reload}>Check again</Button>
       </PageTitle>
-      <div className="grid gap-4">
+      <div className="grid gap-3">
         {data.findings.map((f, i) => (
           <Card key={f.id} f={f} apply={apply} raw={prefs.advanced} main={i === 0} />
         ))}
@@ -109,7 +109,7 @@ function Meter({ b, apply }: { b: Diagnosis["bottleneck"]; apply: (x: Fix) => vo
     <Panel title="What slows you down" aside={fix && <Button onClick={() => apply(fix)}>{fix.label}</Button>}>
       <div className="grid gap-8 md:grid-cols-[1fr_1.3fr]">
         <div>
-          <p className="font-display text-2xl">{b.headline}</p>
+          <p className="font-display text-xl font-semibold">{b.headline}</p>
           <p className="mt-1 text-muted">{b.advice}</p>
           {b.fps > 0 && (
             <p className="mt-3 text-[13px] text-muted">

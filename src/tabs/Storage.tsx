@@ -31,12 +31,12 @@ export function Storage() {
   return (
     <>
       <PageTitle title="Storage" />
-      <Panel title="Drives" className="mb-4">
+      <Panel title="Drives" className="mb-3">
         <div className="grid grid-cols-2 gap-x-8 gap-y-4">
           {over?.hardware.drives.map((d) => (
             <div key={d.letter}>
               <div className="mb-2 flex justify-between">
-                <span className="font-medium">{d.letter}</span>
+                <span className="font-semibold">{d.letter}</span>
                 <span className="text-muted">
                   {Math.round(d.freeGb)} GB free of {Math.round(d.totalGb)} GB
                 </span>
@@ -47,7 +47,7 @@ export function Storage() {
         </div>
       </Panel>
 
-      <Panel title="Runner folders" className="mb-4">
+      <Panel title="Runner folders" className="mb-3">
         {folders.error && <p className="text-bad">{folders.error}</p>}
         {!folders.data && !folders.error && <Loading text="Measuring folders" />}
         {folders.data?.length === 0 && <p className="text-muted">No folders to move</p>}
@@ -55,7 +55,7 @@ export function Storage() {
           {folders.data?.map((f) => (
             <li key={f.id} className="flex items-center gap-4 py-3">
               <div className="min-w-0 flex-1">
-                <span className="font-medium">{f.label}</span>
+                <span className="font-semibold">{f.label}</span>
                 <p className="truncate text-[13px] text-muted" title={f.path}>
                   {f.path}
                 </p>

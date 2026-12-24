@@ -31,36 +31,32 @@ export default function App() {
   const [drawer, setDrawer] = useState(false);
   const Page = TABS.find((t) => t[0] === s.tab)?.[3] ?? Home;
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col gap-3 p-3">
       <TopBar openBackups={() => setDrawer(true)} />
       {s.scanned === false && <Scan />}
       {s.scanned && (
-        <div className="flex min-h-0 flex-1">
-          <nav aria-label="Main" className="flex w-56 shrink-0 flex-col gap-0.5 border-r border-line bg-side px-3 py-4">
+        <div className="flex min-h-0 flex-1 gap-3">
+          <nav aria-label="Main" className="panel flex w-52 shrink-0 flex-col gap-1 p-3">
             {TABS.map(([id, name, icon]) => (
               <button
                 key={id}
                 type="button"
                 aria-current={s.tab === id ? "page" : undefined}
                 onClick={() => s.go(id)}
-                className={`relative flex min-h-9 items-center gap-3 rounded-lg px-3 text-left transition-colors ${s.tab === id ? "font-medium text-text" : "text-muted hover:bg-card hover:text-text"}`}
+                className={`relative flex min-h-10 items-center gap-3 rounded-[10px] px-3 text-left font-semibold transition-colors ${s.tab === id ? "text-white" : "text-muted hover:bg-raised hover:text-text"}`}
               >
-                {s.tab === id && (
-                  <motion.span layoutId="nav" transition={ease} className="absolute inset-0 rounded-lg bg-raised">
-                    <i className="absolute inset-y-2.5 left-0 w-0.5 rounded-full bg-accent" />
-                  </motion.span>
-                )}
-                <Icon name={icon} className="relative" />
+                {s.tab === id && <motion.span layoutId="nav" transition={ease} className="absolute inset-0 rounded-[10px] bg-accent" />}
+                <Icon name={icon} size={18} className="relative" />
                 <span className="relative">{name}</span>
               </button>
             ))}
-            <div className="mt-auto flex min-h-9 items-center justify-between gap-2 pr-1 pl-3 text-muted">
+            <div className="mt-auto flex min-h-10 items-center justify-between gap-2 pl-3 text-muted">
               Advanced
               <Toggle label="Show advanced options" on={s.prefs.advanced} onChange={(advanced) => s.setPrefs({ ...s.prefs, advanced })} />
             </div>
           </nav>
-          <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-6 pr-3 [scrollbar-gutter:stable]">
-            <motion.div key={s.tab} className="max-w-[1200px]" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={ease}>
+          <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-1 pb-3 [scrollbar-gutter:stable]">
+            <motion.div key={s.tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={ease}>
               <Page />
             </motion.div>
           </main>
@@ -77,18 +73,18 @@ export default function App() {
 function TopBar({ openBackups }: { openBackups: () => void }) {
   const win = getCurrentWindow();
   const { scanned } = useStore();
-  const control = "grid h-full w-[46px] place-items-center text-muted hover:text-text";
+  const control = "grid size-9 place-items-center rounded-[10px] text-muted transition-colors hover:text-text";
   return (
-    <header data-tauri-drag-region className="relative z-20 flex h-12 shrink-0 items-center gap-3 border-b border-line bg-side pl-5">
+    <header data-tauri-drag-region className="panel relative z-20 flex h-14 shrink-0 items-center gap-3 pr-2.5 pl-4">
       <Mark />
-      <span className="pointer-events-none font-display text-base">Leonida Companion</span>
+      <span className="pointer-events-none font-display text-[15px] font-semibold">Leonida Companion</span>
       <div className="mx-auto">{scanned && <RunnerSwitcher />}</div>
       {scanned && (
         <Button small onClick={openBackups}>
           <Icon name="history" size={14} /> Backups
         </Button>
       )}
-      <div className="flex h-full">
+      <div className="flex">
         <button type="button" aria-label="Minimize" className={`${control} hover:bg-raised`} onClick={() => void win.minimize()}>
           <Icon name="minimize" size={10} />
         </button>
@@ -103,13 +99,13 @@ function TopBar({ openBackups }: { openBackups: () => void }) {
   );
 }
 
-/** A setting sun whose rays are the ticks of a dial. The pink one is the needle. */
+/** A sun going down behind the horizon. */
 function Mark() {
   return (
-    <svg viewBox="0 0 24 24" className="pointer-events-none size-6" aria-hidden>
-      <path d="M6 18a6 6 0 0 1 12 0z" className="fill-text" />
-      <path d="M1.5 18h2M4.6 10.6 6 12M12 7.5v2M20.5 18h2" className="stroke-text" strokeWidth="2" strokeLinecap="round" />
-      <path d="m16.6 12.4 3.6-3.6" className="stroke-accent" strokeWidth="2.4" strokeLinecap="round" />
+    <svg viewBox="0 0 64 64" className="pointer-events-none size-7" aria-hidden>
+      <path d="M14 50a25 25 0 1 1 36 0" fill="none" className="stroke-accent" strokeWidth="7" strokeLinecap="round" />
+      <path d="M19 38a13 13 0 0 1 26 0z" className="fill-accent" />
+      <path d="M20 45h24M25 52h14" className="stroke-warn" strokeWidth="3.4" strokeLinecap="round" />
     </svg>
   );
 }
@@ -145,16 +141,16 @@ function Working() {
     <AnimatePresence>
       {busy && (
         <motion.div role="status" initial={{ y: 12, opacity: 0, x: "-50%" }} animate={{ y: 0, opacity: 1, x: "-50%", transition: { ...ease, delay: 0.3 } }} exit={{ opacity: 0, x: "-50%" }} transition={ease} className="float fixed bottom-6 left-1/2 z-40 w-80 p-4">
-          <div className="mb-3 flex justify-between font-medium">
+          <div className="mb-3 flex justify-between font-semibold">
             {busy}
             {progress !== null && <span className="text-muted tabular-nums">{Math.round(progress * 100)}%</span>}
           </div>
           {progress === null ? (
-            <div className="meter overflow-hidden">
-              <motion.div className="h-full w-1/3 bg-text" animate={{ x: ["-100%", "300%"] }} transition={{ repeat: Infinity, duration: 1.3, ease: "easeInOut" }} />
+            <div className="h-2 overflow-hidden rounded-full bg-raised">
+              <motion.div className="h-full w-1/3 rounded-full bg-accent" animate={{ x: ["-100%", "300%"] }} transition={{ repeat: Infinity, duration: 1.3, ease: "easeInOut" }} />
             </div>
           ) : (
-            <Bar value={progress} label={busy} />
+            <Bar lead value={progress} label={busy} />
           )}
         </motion.div>
       )}

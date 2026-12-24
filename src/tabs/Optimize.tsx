@@ -58,7 +58,7 @@ export function Optimize() {
         <Segmented label="Goal" value={goal} options={GOALS} onChange={setGoal} />
       </PageTitle>
 
-      <div className="mb-4 flex flex-wrap gap-2">
+      <div className="mb-3 flex flex-wrap gap-2">
         {LOCKS.filter(([, ids]) => ids.some((i) => i in data.values)).map(([label, ids]) => {
           const on = ids.every((i) => prefs.locks.includes(i));
           return (
@@ -69,18 +69,18 @@ export function Optimize() {
               onClick={() => setLock(ids, !on)}
               className={`btn btn-soft !px-3 text-[13px] ${on ? "" : "text-muted"}`}
             >
-              <Icon name={on ? "lock" : "unlock"} size={14} className={on ? "text-accent" : ""} /> {label}
+              <Icon name={on ? "lock" : "unlock"} size={14} className={on ? "text-accent-soft" : ""} /> {label}
             </button>
           );
         })}
       </div>
 
       {warnings.length > 0 && (
-        <Panel title="Good to know" className="mb-4">
+        <Panel className="mb-3">
           <ul className="grid gap-2">
             {warnings.map((w) => (
-              <li key={w} className="border-l-2 border-warn pl-3">
-                {w}
+              <li key={w} className="flex items-center gap-3">
+                <Icon name="warn" className="text-warn" /> {w}
               </li>
             ))}
           </ul>
@@ -116,7 +116,7 @@ export function Optimize() {
                   }}
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1 font-medium">
+                  <div className="flex items-center gap-1 font-semibold">
                     {s?.label ?? c.id}
                     {prefs.advanced && <span className="mono text-muted">{c.id}</span>}
                   </div>
@@ -125,7 +125,7 @@ export function Optimize() {
                 <div className="flex shrink-0 items-center gap-3 text-right">
                   <span className="text-muted">{choiceName(s, c.before)}</span>
                   <Icon name="arrow" size={12} className="text-faint" />
-                  <span className="font-medium">{choiceName(s, c.after)}</span>
+                  <span className="font-semibold">{choiceName(s, c.after)}</span>
                 </div>
                 {prefs.advanced && (
                   <button
@@ -135,7 +135,7 @@ export function Optimize() {
                     onClick={() => setLock([c.id], !c.locked)}
                     className="grid size-8 place-items-center rounded-lg text-muted hover:bg-raised hover:text-text"
                   >
-                    <Icon name={c.locked ? "lock" : "unlock"} size={14} className={c.locked ? "text-accent" : ""} />
+                    <Icon name={c.locked ? "lock" : "unlock"} size={14} className={c.locked ? "text-accent-soft" : ""} />
                   </button>
                 )}
               </li>
@@ -156,7 +156,7 @@ function LaunchLine() {
   if (!over?.current?.exe?.toLowerCase().includes("victory")) return null;
   const line = `& "${over.current.exe}" run "${over.gameExe ?? "game_scarlett_master.exe"}" --console series-s --execute ${rt ? "--rt" : "--no-rt"}`;
   return (
-    <Panel className="mt-4" title="Start command">
+    <Panel className="mt-3" title="Start command">
       <p className="mb-3 text-muted">Paste this into PowerShell to start the game</p>
       <p className="well mono px-3 py-2 break-all">{line}</p>
       <div className="mt-3 flex gap-2">

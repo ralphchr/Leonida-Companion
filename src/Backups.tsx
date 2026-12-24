@@ -16,7 +16,7 @@ export function Backups({ open, onClose }: { open: boolean; onClose: () => void 
           <div key={b.id} className="well min-w-0 p-3">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <span className="font-medium">{b.label}</span>
+                <span className="font-semibold">{b.label}</span>
                 <div className="text-xs text-muted">
                   {when(b.createdUtc)}
                   {b.restored && ", undone"}

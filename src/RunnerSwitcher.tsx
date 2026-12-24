@@ -24,7 +24,7 @@ export function RunnerSwitcher() {
   }, []);
   const now = over?.current;
   const isOpen = !!over?.running.length;
-  const item = "flex min-h-9 w-full min-w-0 items-center gap-3 rounded-lg px-3 py-1 text-left hover:bg-[#343138]";
+  const item = "flex min-h-9 w-full min-w-0 items-center gap-3 rounded-lg px-3 py-1 text-left hover:bg-[#322d44]";
   return (
     <div ref={box} className="relative">
       <button type="button" aria-expanded={menu} aria-haspopup="menu" onClick={() => setMenu(!menu)} className="btn btn-soft !min-h-8 !px-3 text-[13px]">
@@ -51,7 +51,7 @@ export function RunnerSwitcher() {
                     {r.name}
                     <span className="block truncate text-xs text-muted">{r.exe ?? r.data}</span>
                   </span>
-                  {r.key === now?.key && <Icon name="check" size={12} className="text-accent" />}
+                  {r.key === now?.key && <Icon name="check" size={12} className="text-accent-soft" />}
                 </button>
                 {r.key.startsWith("custom:") && (
                   <button type="button" aria-label={`Remove ${r.name}`} className="grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:text-bad" onClick={() => void run("Removing", () => api.removeRunner(r.name))}>
