@@ -2,10 +2,9 @@ import { listen } from "@tauri-apps/api/event";
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { api, duration, gb, mbToGb } from "./api";
-import dusk from "./assets/dusk.svg";
 import { Icon, type IconName } from "./icons";
 import { useStore, type Tab } from "./state";
-import { Button, Dial, ease } from "./ui";
+import { Button, ease, Ring } from "./ui";
 
 type Row = { state: "waiting" | "busy" | "done" | "missing"; text: string };
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
@@ -119,58 +118,55 @@ export function Scan() {
     setScanned(true);
   };
 
-  const lost = rows?.[1]?.state === "missing";
-  const through = rows?.filter((r) => r.state === "done" || r.state === "missing").length ?? 0;
+  if (!rows)
+    return (
+      <main className="grid flex-1 place-content-center justify-items-center text-center">
+        <button type="button" onClick={() => void start()} className="btn btn-main !grid size-44 place-content-center justify-items-center !gap-3 !rounded-full text-lg outline-8 outline-offset-8 outline-raised">
+          <Icon name="search" size={36} />
+          Scan my PC
+        </button>
+        <h1 className="mt-14 text-[28px] leading-9">Find your GTA VI setup</h1>
+        <p className="mt-1 text-base text-muted">Press scan and relax. It takes about a minute</p>
+      </main>
+    );
+
+  const lost = rows[1]?.state === "missing";
+  const through = rows.filter((r) => r.state === "done" || r.state === "missing").length;
   return (
-    <main className="relative min-h-0 flex-1 overflow-y-auto">
-      <img src={dusk} alt="" className="fixed inset-x-0 top-12 bottom-0 h-[calc(100%-48px)] w-full object-cover object-bottom" />
-      {!rows ? (
-        <div className="relative max-w-[600px] px-12 pt-[12vh]">
-          <h1 className="font-display text-[44px] leading-[48px]">Find your GTA VI setup</h1>
-          <p className="mt-3 text-base leading-6 text-muted">Press scan and relax. It takes about a minute</p>
-          <button type="button" onClick={() => void start()} className="btn btn-main mt-8 !min-h-12 !px-6 text-base">
-            <Icon name="search" /> Scan my PC
-          </button>
+    <main className="grid min-h-0 flex-1 place-content-center gap-8 overflow-y-auto md:grid-cols-[220px_minmax(0,520px)]">
+      <div className="grid content-center justify-items-center gap-5 text-center">
+        <Ring size={168} value={lost ? 1 : through / STEPS.length} tone={lost ? "stroke-bad" : undefined} big={folders.toLocaleString()} small={folders === 1 ? "folder checked" : "folders checked"} />
+        <div role="status">
+          <h1 className="text-xl">{!finished ? "Sit back and relax" : lost ? "No runner found" : "All set"}</h1>
+          <p className="text-[13px] text-muted">{!finished ? "Looking through your drives" : lost ? "Open the app to add yours" : "Everything is loaded"}</p>
         </div>
-      ) : (
-        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={ease} className="relative grid min-h-full place-content-center p-6">
-          <section className="float grid w-[800px] max-w-full grid-cols-[248px_minmax(0,1fr)] divide-x divide-line">
-            <div className="grid content-center justify-items-center gap-6 p-6 text-center">
-              <Dial value={lost ? 0 : through} max={STEPS.length} size={192} big={folders ? folders.toLocaleString() : "0"} small={folders === 1 ? "folder checked" : "folders checked"} />
-              <div role="status">
-                <h1 className="font-display text-xl">{!finished ? "Sit back and relax" : lost ? "No runner found" : "All set"}</h1>
-                <p className="text-[13px] text-muted">{!finished ? "Looking through your drives" : lost ? "Open the app to add yours" : "Everything is loaded"}</p>
-              </div>
-            </div>
-            <div className="p-5">
-              <ul className="grid">
-                {STEPS.map(([name, icon], i) => {
-                  const r = rows[i] ?? { state: "waiting", text: "" };
-                  return (
-                    <li key={name} className={`flex min-h-13 items-center gap-4 transition-opacity ${r.state === "waiting" ? "opacity-50" : ""}`}>
-                      <Icon name={icon} size={18} className={r.state === "busy" ? "text-text" : "text-faint"} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-medium">{name}</span>
-                        <span className="block truncate text-[13px] text-muted" title={r.text}>
-                          {r.text || (r.state === "busy" ? "Looking" : finished ? "Skipped" : "Waiting")}
-                        </span>
-                      </span>
-                      {r.state === "done" && <Icon name="check" size={14} label="Found" className="text-good" />}
-                      {r.state === "missing" && <Icon name="dash" size={14} label="Not found" className="text-faint" />}
-                    </li>
-                  );
-                })}
-              </ul>
-              <div className={`mt-4 flex justify-end gap-2 ${finished ? "" : "invisible"}`}>
-                <Button onClick={() => open("home")}>{lost ? "Open the app anyway" : "Go to Home"}</Button>
-                <Button main onClick={() => (lost ? void start() : open("settings"))}>
-                  {lost ? "Scan again" : "Change my settings"}
-                </Button>
-              </div>
-            </div>
-          </section>
-        </motion.div>
-      )}
+      </div>
+      <motion.section initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={ease} className="panel p-5">
+        <ul className="grid gap-1">
+          {STEPS.map(([name, icon], i) => {
+            const r = rows[i] ?? { state: "waiting", text: "" };
+            return (
+              <li key={name} className={`flex min-h-12 items-center gap-4 transition-opacity ${r.state === "waiting" ? "opacity-50" : ""}`}>
+                <Icon name={icon} size={20} className={r.state === "busy" ? "text-accent-soft" : "text-muted"} />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{name}</span>
+                  <span className="block truncate text-[13px] text-muted" title={r.text}>
+                    {r.text || (r.state === "busy" ? "Looking" : finished ? "Skipped" : "Waiting")}
+                  </span>
+                </span>
+                {r.state === "done" && <Icon name="check" size={16} label="Found" className="text-good" />}
+                {r.state === "missing" && <Icon name="dash" size={16} label="Not found" className="text-faint" />}
+              </li>
+            );
+          })}
+        </ul>
+        <div className={`mt-4 flex justify-end gap-2 ${finished ? "" : "invisible"}`}>
+          <Button onClick={() => open("home")}>{lost ? "Open the app anyway" : "Go to Home"}</Button>
+          <Button main onClick={() => (lost ? void start() : open("settings"))}>
+            {lost ? "Scan again" : "Change my settings"}
+          </Button>
+        </div>
+      </motion.section>
     </main>
   );
 }

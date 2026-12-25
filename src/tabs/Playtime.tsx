@@ -47,7 +47,7 @@ export function Playtime() {
             <Big name="Playing the game" value={duration(s.activeSeconds)} tip="Without loading" />
             <Big name="Total" value={duration(s.totalSeconds)} tip="With loading" />
           </div>
-          <div className="mt-6 flex h-3 gap-0.5 overflow-hidden rounded-sm" aria-hidden>
+          <div className="mt-6 flex h-3 gap-0.5 overflow-hidden rounded-full" aria-hidden>
             {parts.map(([name, v, color]) => (
               <span key={name} className={color} style={{ flexGrow: Math.max(v, 0) }} />
             ))}
@@ -69,14 +69,14 @@ export function Playtime() {
       </div>
 
       {amd.available && (
-        <Panel title="AMD Software: Adrenalin" className="mt-4" aside={<Button onClick={() => void run("Updating Adrenalin", async () => (await api.syncAdrenalin(), "Adrenalin now shows your game and hours."))}>{amd.listed ? "Update hours" : "Add the game"}</Button>}>
+        <Panel title="AMD Software: Adrenalin" className="mt-3" aside={<Button onClick={() => void run("Updating Adrenalin", async () => (await api.syncAdrenalin(), "Adrenalin now shows your game and hours."))}>{amd.listed ? "Update hours" : "Add the game"}</Button>}>
           <p className="max-w-[70ch] text-muted">
             {amd.listed ? `Adrenalin shows ${duration(amd.minutes * 60)}.` : `Shows your hours in Adrenalin.`} Adrenalin restarts for a moment.
           </p>
         </Panel>
       )}
 
-      <Panel title="Sessions" className="mt-4">
+      <Panel title="Sessions" className="mt-3">
         {!s.sessions.length && <p className="text-muted">Play once and come back</p>}
         <table className="w-full text-left">
           <thead className="text-[13px] text-muted">
@@ -111,7 +111,7 @@ function Big({ name, value, tip }: { name: string; value: string; tip: string })
       <div className="flex items-center gap-1 text-muted">
         {name} <Tip text={tip} />
       </div>
-      <div className="mt-1 font-display text-4xl">{value}</div>
+      <div className="mt-1 font-display text-4xl font-semibold tabular-nums">{value}</div>
     </div>
   );
 }

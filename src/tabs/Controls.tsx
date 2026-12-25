@@ -72,7 +72,7 @@ export function Controls() {
   return (
     <>
       <PageTitle title="Controls" text="Works while you play" />
-      <Panel title="Driving camera" className="mb-4">
+      <Panel title="Driving camera" className="mb-3">
         <div role="radiogroup" aria-label="Driving camera" className="grid grid-cols-3 gap-3">
           {CAMERA.map(([v, name, text]) => (
             <button
@@ -83,7 +83,7 @@ export function Controls() {
               onClick={() => set("VehicleAutoCenter", v, `Driving camera: ${name.toLowerCase()}`)}
               className={`flex flex-col rounded-lg border p-4 text-left transition-colors ${camera === v ? "border-accent bg-raised" : "border-line hover:bg-raised"}`}
             >
-              <span className="font-medium">{name}</span>
+              <span className="font-semibold">{name}</span>
               <span className="text-[13px] text-muted">{text}</span>
             </button>
           ))}
@@ -93,7 +93,7 @@ export function Controls() {
         </p>
       </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-3 lg:grid-cols-2">
         <Panel title="Mouse">
           <Slider name="Camera speed" tip="How fast the camera turns" value={get("Sensitivity")} min={0.02} max={0.5} step={0.005} save={(v) => set("Sensitivity", v)} />
           <Slider name="Aiming speed" tip="Also [ and ] in the game" value={get("AimSensitivity")} min={0.0002} max={0.006} step={0.0001} save={(v) => set("AimSensitivity", v)} />
@@ -119,7 +119,7 @@ export function Controls() {
         </Panel>
       </div>
 
-      <Panel title="Keys" className="mt-4">
+      <Panel title="Keys" className="mt-3">
         <p className="mb-2 text-muted">Click a key, then press the new one</p>
         <div className="grid gap-x-8 lg:grid-cols-2">
           {list.map(([k, v]) => (
@@ -156,7 +156,7 @@ function Slider({ name, tip, value, min, max, step, save }: { name: string; tip:
         </span>
         <span className="text-muted tabular-nums">{v}</span>
       </div>
-      <Range steps={10} aria-label={name} min={min} max={max} step={step} value={v} onChange={(e) => setV(Number(e.target.value))} onPointerUp={done} onKeyUp={done} />
+      <Range aria-label={name} min={min} max={max} step={step} value={v} onChange={(e) => setV(Number(e.target.value))} onPointerUp={done} onKeyUp={done} />
     </div>
   );
 }
@@ -199,7 +199,7 @@ function KeyRow({ id, name, value, raw, save }: { id: string; name: string; valu
         {name} {raw && name !== id && <span className="mono text-muted">{id}</span>}
       </span>
       <Button small label={`Change key for ${name}, now ${value}`} onClick={() => setOn(true)}>
-        {on ? <span className="text-accent">Press a key</span> : value || "Not set"}
+        {on ? <span className="text-accent-soft">Press a key</span> : value || "Not set"}
       </Button>
     </div>
   );
